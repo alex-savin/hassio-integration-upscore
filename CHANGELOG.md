@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Legrand and EcoFlow UPSes show their brand (as UPS Core 0.13.0 knows it).
+
 ## 0.1.1 — 2026-12-01
 
 - Each UPS's brand is its manufacturer: CyberPower, APC, Eaton... (from
