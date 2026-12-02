@@ -118,6 +118,7 @@ class Ups:
     node: str
     node_up: bool
     manufacturer: str
+    vendor: str  # the brand (UPS Core 0.12.3); "" from an older node
     product: str
     serial: str
     vendor_id: str
@@ -157,6 +158,7 @@ class Ups:
             node=_str(d, "node"),
             node_up=_bool(d, "node_up", default=True),
             manufacturer=_str(d, "manufacturer"),
+            vendor=_str(d, "vendor"),
             product=_str(d, "product"),
             serial=_str(d, "serial"),
             vendor_id=_str(d, "vendor_id"),

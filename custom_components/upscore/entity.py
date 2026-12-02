@@ -13,7 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, MANUFACTURER, MODEL_CLUSTER, MODEL_HOST, MODEL_NODE
+from .const import DOMAIN, MANUFACTURER, MODEL_CLUSTER, MODEL_HOST, MODEL_NODE, VENDORS
 from .coordinator import UpscoreCoordinator, UpscoreData
 from .pyupscore import Host, Ups
 
@@ -82,19 +82,24 @@ def node_device_info(
     )
 
 
+def ups_vendor(ups: Ups) -> str | None:
+    """The UPS's brand: the node's word for it, else by its USB vendor ID."""
+    return ups.vendor or VENDORS.get(ups.vendor_id.lower()) or ups.manufacturer or None
+
+
 def ups_device_info(
-    entry: ConfigEntry[Any], ups: Ups, node_id: str | None
+    entry: ConfigEntry[Any], ups: Ups, node: str, node_id: str | None
 ) -> DeviceInfo:
-    """A UPS's device, under the node it is attached to."""
+    """A UPS's device, under the node it is attached to, named with it."""
     return DeviceInfo(
         identifiers={(DOMAIN, ups_identifier(entry, ups.id))},
-        manufacturer=ups.manufacturer or None,
+        manufacturer=ups_vendor(ups),
         model=ups.product or None,
         model_id=f"{ups.vendor_id}:{ups.product_id}"
         if ups.vendor_id and ups.product_id
         else None,
         serial_number=ups.serial or None,
-        name=ups.product or ups.id,
+        name=f"{ups.product or ups.id} ({node})",
         via_device_id=node_id,
     )
 
@@ -125,10 +130,9 @@ class UpscoreUpsEntity(CoordinatorEntity[UpscoreCoordinator]):
         self._attr_unique_id = f"{ups_identifier(entry, ups_id)}|{key}"
         data = coordinator.data
         ups = data.ups[ups_id]
+        node = data.node_of(ups)
         self._attr_device_info = ups_device_info(
-            entry,
-            ups,
-            coordinator.device_ids.get(node_identifier(entry, data.node_of(ups))),
+            entry, ups, node, coordinator.device_ids.get(node_identifier(entry, node))
         )
 
     @property

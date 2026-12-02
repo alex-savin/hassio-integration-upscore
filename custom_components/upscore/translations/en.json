@@ -214,5 +214,19 @@
     "update_failed": {
       "message": "The node did not answer: {error}"
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "hosts": "Show the hosts"
+        },
+        "data_description": {
+          "hosts": "The machines the UPSes feed (from the cluster's rules), each a device with what it draws and whether it is on. Off: the UPSes alone."
+        },
+        "description": "What this cluster shows in Home Assistant.",
+        "title": "UPS Core"
+      }
+    }
   }
 }

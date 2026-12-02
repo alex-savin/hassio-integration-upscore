@@ -11,9 +11,11 @@ from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.upscore import async_remove_config_entry_device
-from custom_components.upscore.const import DOMAIN, EVENT_UPSCORE
+from custom_components.upscore.const import CONF_HOSTS, DOMAIN, EVENT_UPSCORE
+from custom_components.upscore.entity import ups_vendor
 from custom_components.upscore.pyupscore import (
     SseMessage,
+    Ups,
     UpscoreAuthenticationError,
     UpscoreConnectionError,
 )
@@ -71,6 +73,8 @@ async def test_setup_devices(
     assert desk.via_device_id == node_b.id
     assert rack.model == "OR1500LCDRT2U"
     assert rack.serial_number == "rack"
+    assert rack.name == "OR1500LCDRT2U (rack-a)"
+    assert rack.manufacturer == "CyberPower"  # by its USB vendor ID: it says "CPS"
     host = devices.async_get_device_by_identifier(
         (DOMAIN, f"{UNIQUE_ID}|host|server-a"), init_integration.entry_id
     )
@@ -79,29 +83,36 @@ async def test_setup_devices(
 
 
 async def test_entities(hass: HomeAssistant, init_integration: MockConfigEntry) -> None:
-    assert hass.states.get("sensor.or1500lcdrt2u_charge").state == "100"
-    assert hass.states.get("sensor.or1500lcdrt2u_state").state == "on_mains"
-    power = hass.states.get("sensor.or1500lcdrt2u_power")
+    assert hass.states.get("sensor.or1500lcdrt2u_rack_a_charge").state == "100"
+    assert hass.states.get("sensor.or1500lcdrt2u_rack_a_state").state == "on_mains"
+    power = hass.states.get("sensor.or1500lcdrt2u_rack_a_power")
     assert power.state == "459"
     assert power.attributes["estimated"] is True
-    assert "estimated" not in hass.states.get("sensor.cp1500pfclcda_power").attributes
-    temp = hass.states.get("sensor.or1500lcdrt2u_temperature")
+    assert (
+        "estimated"
+        not in hass.states.get("sensor.cp1500pfclcda_rack_b_power").attributes
+    )
+    temp = hass.states.get("sensor.or1500lcdrt2u_rack_a_temperature")
     assert float(temp.state) == pytest.approx(28.0)  # kelvin, shown in Celsius
-    assert hass.states.get("sensor.cp1500pfclcda_input_voltage") is None  # not reported
-    assert hass.states.get("binary_sensor.or1500lcdrt2u_mains").state == STATE_ON
-    assert hass.states.get("binary_sensor.cp1500pfclcda_charging").state == STATE_ON
-    assert hass.states.get("binary_sensor.cp1500pfclcda_low_battery") is None
+    assert (
+        hass.states.get("sensor.cp1500pfclcda_rack_b_input_voltage") is None
+    )  # not reported
+    assert hass.states.get("binary_sensor.or1500lcdrt2u_rack_a_mains").state == STATE_ON
+    assert (
+        hass.states.get("binary_sensor.cp1500pfclcda_rack_b_charging").state == STATE_ON
+    )
+    assert hass.states.get("binary_sensor.cp1500pfclcda_rack_b_low_battery") is None
     # the host's power from the member that reads it; its state from this node
     assert hass.states.get("sensor.server_a_power").state == "199"
     assert hass.states.get("binary_sensor.server_a_power_state").state == STATE_ON
     # the commands each UPS takes: all on rack, the quick test alone on desk
-    assert hass.states.get("button.or1500lcdrt2u_quick_self_test") is not None
-    assert hass.states.get("button.cp1500pfclcda_quick_self_test") is not None
-    assert hass.states.get("button.cp1500pfclcda_silence_this_alarm") is None
-    assert hass.states.get("switch.or1500lcdrt2u_beeper").state == STATE_ON
-    assert hass.states.get("switch.cp1500pfclcda_beeper") is None
+    assert hass.states.get("button.or1500lcdrt2u_rack_a_quick_self_test") is not None
+    assert hass.states.get("button.cp1500pfclcda_rack_b_quick_self_test") is not None
+    assert hass.states.get("button.cp1500pfclcda_rack_b_silence_this_alarm") is None
+    assert hass.states.get("switch.or1500lcdrt2u_rack_a_beeper").state == STATE_ON
+    assert hass.states.get("switch.cp1500pfclcda_rack_b_beeper") is None
     entities = er.async_get(hass)
-    deep = entities.async_get("button.or1500lcdrt2u_deep_self_test")
+    deep = entities.async_get("button.or1500lcdrt2u_rack_a_deep_self_test")
     assert deep is not None
     assert deep.disabled_by is er.RegistryEntryDisabler.INTEGRATION
 
@@ -118,9 +129,11 @@ async def test_stream_messages(
     on_battery["values"]["charge"]["value"] = 97
     coordinator.async_handle_message(_msg("ups", on_battery))
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.or1500lcdrt2u_state").state == "on_battery"
-    assert hass.states.get("sensor.or1500lcdrt2u_charge").state == "97"
-    assert hass.states.get("binary_sensor.or1500lcdrt2u_mains").state == STATE_OFF
+    assert hass.states.get("sensor.or1500lcdrt2u_rack_a_state").state == "on_battery"
+    assert hass.states.get("sensor.or1500lcdrt2u_rack_a_charge").state == "97"
+    assert (
+        hass.states.get("binary_sensor.or1500lcdrt2u_rack_a_mains").state == STATE_OFF
+    )
     # an event: on the bus and on the UPS's event entity
     coordinator.async_handle_message(
         _msg(
@@ -140,7 +153,7 @@ async def test_stream_messages(
     assert len(events) == 1
     assert events[0].data["type"] == "power.lost"
     assert events[0].data["node"] == "rack-a"
-    state = hass.states.get("event.or1500lcdrt2u_events")
+    state = hass.states.get("event.or1500lcdrt2u_rack_a_events")
     assert state.attributes["event_type"] == "power_lost"
     assert state.attributes["seq"] == 12
     assert state.attributes["to"] == "on_battery"
@@ -152,18 +165,23 @@ async def test_stream_messages(
     await hass.async_block_till_done()
     assert len(events) == 2
     assert events[1].data["node"] == "rack-b"
-    assert hass.states.get("event.cp1500pfclcda_events").state == STATE_UNKNOWN
+    assert hass.states.get("event.cp1500pfclcda_rack_b_events").state == STATE_UNKNOWN
     # a desk unplugged on its node: unavailable; the snapshot brings it back
     gone = dict(UPS_DESK_JSON, conn="absent")
     coordinator.async_handle_message(_msg("ups", gone))
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.cp1500pfclcda_charge").state == STATE_UNAVAILABLE
-    assert hass.states.get("binary_sensor.cp1500pfclcda_connection").state == STATE_OFF
+    assert (
+        hass.states.get("sensor.cp1500pfclcda_rack_b_charge").state == STATE_UNAVAILABLE
+    )
+    assert (
+        hass.states.get("binary_sensor.cp1500pfclcda_rack_b_connection").state
+        == STATE_OFF
+    )
     coordinator.async_handle_message(
         _msg("status", {"api": 1, "ups": [UPS_RACK_JSON, UPS_DESK_JSON]})
     )
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.cp1500pfclcda_charge").state == "98"
+    assert hass.states.get("sensor.cp1500pfclcda_rack_b_charge").state == "98"
     # what the integration does not read is left alone
     coordinator.async_handle_message(SseMessage("ups", "{not json", None))
     coordinator.async_handle_message(_msg("ups", {"no": "id"}))
@@ -185,7 +203,7 @@ async def test_new_ups_appears(
     third = dict(UPS_DESK_JSON, id="051d-0002-apc", node="rack-c", product="Back-UPS")
     coordinator.async_handle_message(_msg("ups", third))
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.back_ups_charge").state == "98"
+    assert hass.states.get("sensor.back_ups_rack_c_charge").state == "98"
     node_c = dr.async_get(hass).async_get_device_by_identifier(
         (DOMAIN, f"{UNIQUE_ID}|node|rack-c"), init_integration.entry_id
     )
@@ -214,13 +232,13 @@ async def test_button_and_switch(
     await hass.services.async_call(
         "button",
         "press",
-        {"entity_id": "button.or1500lcdrt2u_quick_self_test"},
+        {"entity_id": "button.or1500lcdrt2u_rack_a_quick_self_test"},
         blocking=True,
     )
     await hass.services.async_call(
         "switch",
         "turn_off",
-        {"entity_id": "switch.or1500lcdrt2u_beeper"},
+        {"entity_id": "switch.or1500lcdrt2u_rack_a_beeper"},
         blocking=True,
     )
     posts = [c for c in mock_api.mock_calls if c[0] == "POST"]
@@ -242,7 +260,7 @@ async def test_command_refused(
         await hass.services.async_call(
             "button",
             "press",
-            {"entity_id": "button.or1500lcdrt2u_quick_self_test"},
+            {"entity_id": "button.or1500lcdrt2u_rack_a_quick_self_test"},
             blocking=True,
         )
     mock_api.clear_requests()
@@ -251,7 +269,7 @@ async def test_command_refused(
         await hass.services.async_call(
             "switch",
             "turn_on",
-            {"entity_id": "switch.or1500lcdrt2u_beeper"},
+            {"entity_id": "switch.or1500lcdrt2u_rack_a_beeper"},
             blocking=True,
         )
 
@@ -267,7 +285,9 @@ async def test_refresh_errors(
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     assert not coordinator.last_update_success
-    assert hass.states.get("sensor.or1500lcdrt2u_charge").state == STATE_UNAVAILABLE
+    assert (
+        hass.states.get("sensor.or1500lcdrt2u_rack_a_charge").state == STATE_UNAVAILABLE
+    )
     mock_api.clear_requests()
     mock_api.get(f"{URL}/api/device", status=401, json={"error": "Who?"})
     await coordinator.async_refresh()
@@ -352,3 +372,40 @@ async def test_unload_and_remove_device(
     assert await async_remove_config_entry_device(hass, init_integration, stale)
     assert await hass.config_entries.async_unload(init_integration.entry_id)
     assert init_integration.state is ConfigEntryState.NOT_LOADED
+
+
+def test_vendor() -> None:
+    """The node's brand first, else by the USB vendor ID, else what the UPS says."""
+    assert ups_vendor(Ups.from_dict(dict(UPS_DESK_JSON, vendor="APC"))) == "APC"
+    assert ups_vendor(Ups.from_dict(UPS_DESK_JSON)) == "CyberPower"  # 0764
+    odd = dict(UPS_DESK_JSON, vendor_id="ffff", manufacturer="Acme")
+    assert ups_vendor(Ups.from_dict(odd)) == "Acme"
+    assert ups_vendor(Ups.from_dict(dict(odd, manufacturer=""))) is None
+
+
+async def test_hosts_off(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_api: AiohttpClientMocker,
+    no_stream: Any,
+) -> None:
+    """Off (the default): no host entities, no host reads, old host devices gone."""
+    devices = dr.async_get(hass)
+    mock_config_entry.add_to_hass(hass)
+    old = devices.async_get_or_create(
+        config_entry_id=mock_config_entry.entry_id,
+        identifiers={(DOMAIN, f"{UNIQUE_ID}|host|server-a")},
+    )
+    hass.config_entries.async_update_entry(mock_config_entry, options={})
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.server_a_power") is None
+    assert devices.async_get(old.id) is None
+    assert not any("/api/hosts" in str(c[1]) for c in mock_api.mock_calls)
+    assert mock_config_entry.runtime_data.data.hosts == {}
+    # turned on: the entry is set up again, with the hosts
+    hass.config_entries.async_update_entry(
+        mock_config_entry, options={CONF_HOSTS: True}
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.server_a_power").state == "199"

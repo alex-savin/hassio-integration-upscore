@@ -13,7 +13,12 @@ from pytest_homeassistant.test_util.aiohttp import (
     AiohttpClientMockResponse,
 )
 
-from custom_components.upscore.const import CONF_NODE_IDS, CONF_TOKEN_NAME, DOMAIN
+from custom_components.upscore.const import (
+    CONF_HOSTS,
+    CONF_NODE_IDS,
+    CONF_TOKEN_NAME,
+    DOMAIN,
+)
 from homeassistant.config_entries import SOURCE_HASSIO, SOURCE_USER, SOURCE_ZEROCONF
 from homeassistant.const import (
     CONF_HOST,
@@ -399,3 +404,15 @@ async def test_reauth_other_cluster(
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "wrong_cluster"
+
+
+async def test_options(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
+    mock_config_entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_HOSTS: False}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert mock_config_entry.options == {CONF_HOSTS: False}

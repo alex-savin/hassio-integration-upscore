@@ -9,7 +9,7 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.upscore.const import DOMAIN
+from custom_components.upscore.const import CONF_HOSTS, DOMAIN
 from homeassistant.core import HomeAssistant
 
 from .common import ENTRY_DATA, UNIQUE_ID, mock_cluster
@@ -28,6 +28,7 @@ def mock_config_entry() -> MockConfigEntry:
         title="home-power",
         unique_id=UNIQUE_ID,
         data=dict(ENTRY_DATA),
+        options={CONF_HOSTS: True},
         version=1,
         minor_version=1,
     )

@@ -65,9 +65,27 @@ async def async_setup_entry(hass: HomeAssistant, entry: UpscoreConfigEntry) -> b
 
     add_nodes()
     entry.async_on_unload(coordinator.async_add_listener(add_nodes))
+    if not coordinator.show_hosts:
+        # Hosts not wanted (the option, off by default): their devices go.
+        prefix = f"{hub_identifier(entry)}|host|"
+        for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+            if any(
+                i[0] == DOMAIN and i[1].startswith(prefix) for i in device.identifiers
+            ):
+                registry.async_update_device(
+                    device.id, remove_config_entry_id=entry.entry_id
+                )
+    entry.async_on_unload(entry.add_update_listener(_async_options_changed))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.async_start_stream()
     return True
+
+
+async def _async_options_changed(
+    hass: HomeAssistant, entry: UpscoreConfigEntry
+) -> None:
+    """The options changed: set the entry up again with them."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: UpscoreConfigEntry) -> bool:

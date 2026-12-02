@@ -17,6 +17,29 @@ DEFAULT_USER: Final = "admin"
 CONF_TOKEN_NAME: Final = "token_name"
 CONF_NODE_IDS: Final = "node_ids"
 
+# Options: the hosts the UPSes feed, as devices of their own (off: the UPSes
+# alone).
+CONF_HOSTS: Final = "hosts"
+DEFAULT_HOSTS: Final = False
+
+# USB vendor IDs of UPS makers: the brand where the node does not say it
+# (UPS Core before 0.12.3 gives only what the UPS reports, "CPS" for a
+# CyberPower).
+VENDORS: Final[dict[str, str]] = {
+    "03f0": "HP",
+    "0463": "Eaton",
+    "047c": "Dell",
+    "04b3": "IBM",
+    "050d": "Belkin",
+    "051d": "APC",
+    "0592": "Eaton",
+    "06da": "Phoenixtec",
+    "0764": "CyberPower",
+    "09ae": "Tripp Lite",
+    "0d9f": "Powercom",
+    "10af": "Liebert",
+}
+
 # The token the flow makes: the UPSes, hosts and events (status read); the
 # self-tests and the beeper (ups write); the cluster's members (system read).
 TOKEN_NAME_PREFIX: Final = "home-assistant"
