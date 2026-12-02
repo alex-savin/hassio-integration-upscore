@@ -1,9 +1,8 @@
 # UPS Core for Home Assistant
 
-A Home Assistant integration for [UPS Core](https://github.com/alex-savin/upscore):
-every UPS of a UPS Core cluster, pushed to Home Assistant the moment it
-changes, with what each host draws, the cluster's events, and the UPSes'
-self-tests and beeper.
+A Home Assistant integration for UPS Core: every UPS of a UPS Core
+cluster, pushed to Home Assistant the moment it changes, with what each
+host draws, the cluster's events, and the UPSes' self-tests and beeper.
 
 ## What you get
 
