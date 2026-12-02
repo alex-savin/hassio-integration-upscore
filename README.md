@@ -6,12 +6,17 @@ host draws, the cluster's events, and the UPSes' self-tests and beeper.
 
 ## What you get
 
-- **A device per UPS** of the cluster, under the node it is plugged into:
-  its state, charge, runtime, load, power, voltages, frequencies and
-  temperature; mains, low battery, charging, replace battery, overload and
-  its connection; buttons for its self-tests and for silencing its alarm,
-  and a beeper switch where the UPS has one. Watts the UPS does not measure
-  (load x its rating) are marked `estimated`.
+- **A device per UPS** of the cluster, named with the node it is plugged
+  into ("CP1500PFCLCD (srv-a)"): its state, charge, runtime, load, power,
+  voltages, frequencies and temperature; mains, low battery, charging,
+  replace battery, overload and its connection; buttons for its self-tests
+  and for silencing its alarm, and a beeper switch where the UPS has one;
+  its node, as a diagnostic sensor. Watts the UPS does not measure (load x
+  its rating) are marked `estimated`.
+- **The cluster** (a service, the UPSes' devices under it): how many UPSes
+  it watches and how many are on battery, how many members are alive, its
+  members and leader, and whether every live member shares its settings.
+  Nodes have no device of their own.
 - **An event entity per UPS**, and every event of the cluster on Home
   Assistant's bus as `upscore_event` (mains lost and back, the battery, a
   self-test's result...), for automations.

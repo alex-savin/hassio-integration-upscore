@@ -15,7 +15,7 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from custom_components.upscore import async_remove_config_entry_device
 from custom_components.upscore.const import CONF_HOSTS, DOMAIN, EVENT_UPSCORE
 from custom_components.upscore.coordinator import UpscoreData
-from custom_components.upscore.entity import node_ids, ups_vendor
+from custom_components.upscore.entity import ups_vendor
 from custom_components.upscore.pyupscore import (
     ClusterStatus,
     SseMessage,
@@ -23,6 +23,7 @@ from custom_components.upscore.pyupscore import (
     UpscoreAuthenticationError,
     UpscoreConnectionError,
 )
+from custom_components.upscore.sensor import UpsNodeSensor, UpsStateSensor
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
@@ -33,7 +34,6 @@ from homeassistant.setup import async_setup_component
 from .common import (
     CLUSTER,
     NODE_A,
-    NODE_B,
     UNIQUE_ID,
     UPS_DESK,
     UPS_DESK_JSON,
@@ -51,6 +51,7 @@ def _msg(event: str, data: Any, msg_id: str | None = None) -> SseMessage:
 async def test_setup_devices(
     hass: HomeAssistant, init_integration: MockConfigEntry
 ) -> None:
+    """The hub (a service) and a device per UPS under it; no device per node."""
     assert init_integration.state is ConfigEntryState.LOADED
     devices = dr.async_get(hass)
     hub = devices.async_get_device_by_identifier(
@@ -58,18 +59,9 @@ async def test_setup_devices(
     )
     assert hub is not None
     assert hub.model == "Cluster"
-    node_a = devices.async_get_device_by_identifier(
-        (DOMAIN, f"{UNIQUE_ID}|node|rack-a"), init_integration.entry_id
-    )
-    node_b = devices.async_get_device_by_identifier(
-        (DOMAIN, f"{UNIQUE_ID}|node|rack-b"), init_integration.entry_id
-    )
-    assert node_a is not None
-    assert node_b is not None
-    assert (DOMAIN, f"{UNIQUE_ID}|node-id|{NODE_A}") in node_a.identifiers
-    assert (DOMAIN, f"{UNIQUE_ID}|node-id|{NODE_B}") in node_b.identifiers
-    assert node_a.via_device_id == hub.id
-    assert node_b.sw_version == "0.12.1"
+    assert hub.entry_type is dr.DeviceEntryType.SERVICE
+    mine = dr.async_entries_for_config_entry(devices, init_integration.entry_id)
+    assert not any("|node" in i[1] for d in mine for i in d.identifiers)
     rack = devices.async_get_device_by_identifier(
         (DOMAIN, f"{UNIQUE_ID}|ups|{UPS_RACK}"), init_integration.entry_id
     )
@@ -77,9 +69,10 @@ async def test_setup_devices(
         (DOMAIN, f"{UNIQUE_ID}|ups|{UPS_DESK}"), init_integration.entry_id
     )
     assert rack is not None
-    assert rack.via_device_id == node_a.id
+    assert rack.via_device_id == hub.id
     assert desk is not None
-    assert desk.via_device_id == node_b.id
+    assert desk.via_device_id == hub.id
+    assert desk.name == "CP1500PFCLCDa (rack-b)"
     assert rack.model == "OR1500LCDRT2U"
     assert rack.serial_number == "rack"
     assert rack.name == "OR1500LCDRT2U (rack-a)"
@@ -89,6 +82,37 @@ async def test_setup_devices(
     )
     assert host is not None
     assert host.via_device_id == hub.id
+
+
+async def test_node_devices_removed(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_api: AiohttpClientMocker,
+    no_stream: Any,
+) -> None:
+    """A node's device from before 0.2.0 goes; its UPS's moves under the hub."""
+    devices = dr.async_get(hass)
+    mock_config_entry.add_to_hass(hass)
+    node = devices.async_get_or_create(
+        config_entry_id=mock_config_entry.entry_id,
+        identifiers={
+            (DOMAIN, f"{UNIQUE_ID}|node|rack-a"),
+            (DOMAIN, f"{UNIQUE_ID}|node-id|{NODE_A}"),
+        },
+    )
+    rack = devices.async_get_or_create(
+        config_entry_id=mock_config_entry.entry_id,
+        identifiers={(DOMAIN, f"{UNIQUE_ID}|ups|{UPS_RACK}")},
+        via_device_id=node.id,
+    )
+    assert rack.via_device_id == node.id
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert devices.async_get(node.id) is None
+    hub = devices.async_get_device_by_identifier(
+        (DOMAIN, UNIQUE_ID), mock_config_entry.entry_id
+    )
+    assert devices.async_get(rack.id).via_device_id == hub.id
 
 
 async def test_entities(hass: HomeAssistant, init_integration: MockConfigEntry) -> None:
@@ -213,10 +237,8 @@ async def test_new_ups_appears(
     coordinator.async_handle_message(_msg("ups", third))
     await hass.async_block_till_done()
     assert hass.states.get("sensor.back_ups_rack_c_charge").state == "98"
-    node_c = dr.async_get(hass).async_get_device_by_identifier(
-        (DOMAIN, f"{UNIQUE_ID}|node|rack-c"), init_integration.entry_id
-    )
-    assert node_c is not None
+    assert hass.states.get("sensor.back_ups_rack_c_node").state == "rack-c"
+    assert hass.states.get("sensor.home_power_upses").state == "3"
 
 
 def _renamed(coordinator: Any, name: str) -> None:
@@ -240,61 +262,81 @@ def _renamed(coordinator: Any, name: str) -> None:
 async def test_node_renamed(
     hass: HomeAssistant, init_integration: MockConfigEntry
 ) -> None:
-    """A member renamed keeps its device; its UPS's device takes the name."""
+    """A node renamed: its UPS's device takes the name, under the hub still."""
     devices = dr.async_get(hass)
     entry_id = init_integration.entry_id
-    node_b = devices.async_get_device_by_identifier(
-        (DOMAIN, f"{UNIQUE_ID}|node|rack-b"), entry_id
-    )
     _renamed(init_integration.runtime_data, "rack-z")
     await hass.async_block_till_done()
-    renamed = devices.async_get_device_by_identifier(
-        (DOMAIN, f"{UNIQUE_ID}|node|rack-z"), entry_id
-    )
-    assert renamed is not None
-    assert renamed.id == node_b.id
-    assert renamed.name == "rack-z"
-    assert (
-        devices.async_get_device_by_identifier(
-            (DOMAIN, f"{UNIQUE_ID}|node|rack-b"), entry_id
-        )
-        is None
-    )
     desk = devices.async_get_device_by_identifier(
         (DOMAIN, f"{UNIQUE_ID}|ups|{UPS_DESK}"), entry_id
     )
+    hub = devices.async_get_device_by_identifier((DOMAIN, UNIQUE_ID), entry_id)
     assert desk.name == "CP1500PFCLCDa (rack-z)"
-    assert desk.via_device_id == node_b.id
+    assert desk.via_device_id == hub.id
     # its entities keep their IDs; their names follow the device's
     state = hass.states.get("sensor.cp1500pfclcda_rack_b_charge")
     assert state.attributes["friendly_name"] == "CP1500PFCLCDa (rack-z) Charge"
+    assert hass.states.get("sensor.cp1500pfclcda_rack_b_node").state == "rack-z"
+    assert hass.states.get("sensor.home_power_leader").state == "rack-a"
 
 
-async def test_node_renamed_onto_a_device(
+async def test_cluster_entities(
     hass: HomeAssistant, init_integration: MockConfigEntry
 ) -> None:
-    """A device by the new name already (an older release made it): it takes
-    the node's ID, and the old one is left for people to remove."""
-    devices = dr.async_get(hass)
-    entry_id = init_integration.entry_id
-    node_b = devices.async_get_device_by_identifier(
-        (DOMAIN, f"{UNIQUE_ID}|node|rack-b"), entry_id
-    )
-    made = devices.async_get_or_create(
-        config_entry_id=entry_id, identifiers={(DOMAIN, f"{UNIQUE_ID}|node|rack-z")}
-    )
-    _renamed(init_integration.runtime_data, "rack-z")
+    """The hub's figures: UPSes, those on battery, members, leader, settings."""
+    coordinator = init_integration.runtime_data
+    assert hass.states.get("sensor.home_power_upses").state == "2"
+    assert hass.states.get("sensor.home_power_upses_on_battery").state == "0"
+    assert hass.states.get("sensor.home_power_members_alive").state == "2"
+    assert hass.states.get("sensor.home_power_members").state == "2"
+    assert hass.states.get("sensor.home_power_leader").state == "rack-a"
+    settings = hass.states.get("binary_sensor.home_power_shared_settings")
+    assert settings.state == STATE_OFF
+    assert "members" not in settings.attributes
+    # a UPS on battery, another unplugged: one on battery, one UPS
+    on_battery = json.loads(json.dumps(UPS_RACK_JSON))
+    on_battery["flags"]["on_battery"] = True
+    coordinator.async_handle_message(_msg("ups", on_battery))
+    coordinator.async_handle_message(_msg("ups", dict(UPS_DESK_JSON, conn="absent")))
     await hass.async_block_till_done()
-    made = devices.async_get(made.id)
-    assert (DOMAIN, f"{UNIQUE_ID}|node-id|{NODE_B}") in made.identifiers
-    old = devices.async_get(node_b.id)
-    assert old.identifiers == {(DOMAIN, f"{UNIQUE_ID}|node|rack-b")}
-    desk = devices.async_get_device_by_identifier(
-        (DOMAIN, f"{UNIQUE_ID}|ups|{UPS_DESK}"), entry_id
+    assert hass.states.get("sensor.home_power_upses_on_battery").state == "1"
+    assert hass.states.get("sensor.home_power_upses").state == "1"
+    # a member that diverged, one gone dead: settings a problem, one alive
+    cluster = copy.deepcopy(CLUSTER)
+    cluster["members"][1]["config"] = "diverged"
+    data = coordinator.data
+    coordinator.async_set_updated_data(
+        replace(data, cluster=ClusterStatus.from_dict(cluster))
     )
-    assert desk.via_device_id == made.id
-    assert await async_remove_config_entry_device(hass, init_integration, old)
-    assert not await async_remove_config_entry_device(hass, init_integration, made)
+    await hass.async_block_till_done()
+    settings = hass.states.get("binary_sensor.home_power_shared_settings")
+    assert settings.state == STATE_ON
+    assert settings.attributes["members"] == ["rack-b"]
+    cluster["members"][1]["state"] = "dead"
+    coordinator.async_set_updated_data(
+        replace(data, cluster=ClusterStatus.from_dict(cluster))
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.home_power_members_alive").state == "1"
+    assert hass.states.get("sensor.home_power_members").state == "2"
+    assert (
+        hass.states.get("binary_sensor.home_power_shared_settings").state == STATE_OFF
+    )
+    # no cluster: the members mean nothing, the UPSes still count
+    alone = copy.deepcopy(CLUSTER)
+    alone["running"] = False
+    coordinator.async_set_updated_data(
+        replace(data, cluster=ClusterStatus.from_dict(alone))
+    )
+    await hass.async_block_till_done()
+    for entity_id in (
+        "sensor.home_power_members_alive",
+        "sensor.home_power_members",
+        "sensor.home_power_leader",
+        "binary_sensor.home_power_shared_settings",
+    ):
+        assert hass.states.get(entity_id).state == STATE_UNAVAILABLE, entity_id
+    assert hass.states.get("sensor.home_power_upses").state == "1"
 
 
 async def test_gap_reads_again(
@@ -461,16 +503,18 @@ async def test_unload_and_remove_device(
     assert init_integration.state is ConfigEntryState.NOT_LOADED
 
 
-def test_node_ids(init_integration: MockConfigEntry) -> None:
-    """Each member's ID; out of a cluster, this node's alone; no read, none."""
-    data = init_integration.runtime_data.data
-    assert node_ids(data) == {"rack-a": NODE_A, "rack-b": NODE_B}
-    alone = copy.deepcopy(CLUSTER)
-    alone["running"] = False
-    assert node_ids(replace(data, cluster=ClusterStatus.from_dict(alone))) == {
-        "rack-a": NODE_A
-    }
-    assert node_ids(replace(data, cluster=None)) == {}
+async def test_ups_gone_values(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """A UPS no longer listed: its state and node are not known."""
+    coordinator = init_integration.runtime_data
+    state = UpsStateSensor(coordinator, UPS_RACK)
+    node = UpsNodeSensor(coordinator, UPS_RACK)
+    assert node.available
+    coordinator.data.ups.pop(UPS_RACK)
+    assert state.native_value is None
+    assert node.native_value is None
+    assert not node.available
 
 
 def test_vendor() -> None:

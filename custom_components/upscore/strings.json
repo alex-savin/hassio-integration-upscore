@@ -83,6 +83,9 @@
       "replace_battery": {
         "name": "Replace battery"
       },
+      "shared_settings": {
+        "name": "Shared settings"
+      },
       "testing": {
         "name": "Self-test"
       }
@@ -150,8 +153,20 @@
       "input_v": {
         "name": "Input voltage"
       },
+      "leader": {
+        "name": "Leader"
+      },
       "load": {
         "name": "Load"
+      },
+      "members": {
+        "name": "Members"
+      },
+      "members_alive": {
+        "name": "Members alive"
+      },
+      "node": {
+        "name": "Node"
       },
       "nominal_va": {
         "name": "Rated apparent power"
@@ -193,6 +208,12 @@
       },
       "transfer_low": {
         "name": "Low transfer voltage"
+      },
+      "ups_count": {
+        "name": "UPSes"
+      },
+      "ups_on_battery": {
+        "name": "UPSes on battery"
       }
     },
     "switch": {

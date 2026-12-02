@@ -68,6 +68,11 @@ class UpscoreData:
     stream_up: bool = False
 
     @property
+    def clustered(self) -> bool:
+        """A cluster runs: its members are known."""
+        return self.cluster is not None and self.cluster.running
+
+    @property
     def self_name(self) -> str:
         """The answering node's name, as the cluster names its members."""
         if self.cluster is not None:
@@ -81,12 +86,6 @@ class UpscoreData:
     def node_of(self, ups: Ups) -> str:
         """The member a UPS is attached to."""
         return ups.node or self.self_name
-
-    def node_names(self) -> list[str]:
-        """Every member's name: the cluster's, or the answering node alone."""
-        if self.cluster is not None and self.cluster.running:
-            return [m.name for m in self.cluster.members if m.name]
-        return [self.self_name]
 
 
 type EventListener = Callable[[Event], None]

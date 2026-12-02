@@ -1,4 +1,4 @@
-"""Sensors: each UPS's readings and state, and what each host draws."""
+"""Sensors: the cluster's figures, each UPS's readings, state and node, each host's power."""
 
 from __future__ import annotations
 
@@ -24,10 +24,12 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.typing import StateType
 
 from .const import UPS_STATES
-from .coordinator import UpscoreCoordinator
-from .entity import NewItems, UpscoreHostEntity, UpscoreUpsEntity
+from .coordinator import UpscoreCoordinator, UpscoreData
+from .entity import NewItems, UpscoreClusterEntity, UpscoreHostEntity, UpscoreUpsEntity
+from .pyupscore import ClusterMember, Ups
 
 if TYPE_CHECKING:
     from . import UpscoreConfigEntry
@@ -129,15 +131,74 @@ UPS_VALUES: tuple[UpsValueDescription, ...] = (
 )
 
 
+def _members(data: UpscoreData) -> tuple[ClusterMember, ...]:
+    return data.cluster.members if data.cluster is not None else ()
+
+
+def _leader(data: UpscoreData) -> str | None:
+    return next((m.name for m in _members(data) if m.leader), None)
+
+
+def _attached(data: UpscoreData) -> list[Ups]:
+    return [u for u in data.ups.values() if u.conn != "absent"]
+
+
+@dataclass(frozen=True, kw_only=True)
+class ClusterSensorDescription(SensorEntityDescription):
+    """A figure of the cluster as a whole."""
+
+    value_fn: Callable[[UpscoreData], StateType]
+    available_fn: Callable[[UpscoreData], bool] = lambda _: True
+
+
+CLUSTER_SENSORS: tuple[ClusterSensorDescription, ...] = (
+    ClusterSensorDescription(
+        key="ups_on_battery",
+        translation_key="ups_on_battery",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: sum(1 for u in _attached(d) if u.flags.get("on_battery")),
+    ),
+    ClusterSensorDescription(
+        key="ups_count",
+        translation_key="ups_count",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: len(_attached(d)),
+    ),
+    ClusterSensorDescription(
+        key="members_alive",
+        translation_key="members_alive",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: sum(1 for m in _members(d) if m.alive),
+        available_fn=lambda d: d.clustered,
+    ),
+    ClusterSensorDescription(
+        key="members",
+        translation_key="members",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: sum(1 for m in _members(d) if m.state != "left"),
+        available_fn=lambda d: d.clustered,
+    ),
+    ClusterSensorDescription(
+        key="leader",
+        translation_key="leader",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_leader,
+        available_fn=lambda d: d.clustered,
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: UpscoreConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add each UPS's sensors and each host's, now and as they appear."""
+    """Add the cluster's sensors, each UPS's and each host's, as they appear."""
     coordinator = entry.runtime_data
     ups_items = NewItems(coordinator)
     host_items = NewItems(coordinator, hosts=True)
+    async_add_entities(ClusterSensor(coordinator, d) for d in CLUSTER_SENSORS)
 
     @callback
     def add() -> None:
@@ -145,6 +206,7 @@ async def async_setup_entry(
         for ups_id in ups_items.new():
             ups = coordinator.data.ups[ups_id]
             entities.append(UpsStateSensor(coordinator, ups_id))
+            entities.append(UpsNodeSensor(coordinator, ups_id))
             entities.extend(
                 UpsValueSensor(coordinator, ups_id, d)
                 for d in UPS_VALUES
@@ -158,6 +220,53 @@ async def async_setup_entry(
 
     add()
     entry.async_on_unload(coordinator.async_add_listener(add))
+
+
+class ClusterSensor(UpscoreClusterEntity, SensorEntity):
+    """A figure of the cluster: its members, its UPSes."""
+
+    entity_description: ClusterSensorDescription
+
+    def __init__(
+        self, coordinator: UpscoreCoordinator, description: ClusterSensorDescription
+    ) -> None:
+        """The figure the description names."""
+        super().__init__(coordinator, description.key)
+        self.entity_description = description
+
+    @property
+    def available(self) -> bool:
+        """The node answers, and the figure has a meaning (members: a cluster)."""
+        return super().available and self.entity_description.available_fn(
+            self.coordinator.data
+        )
+
+    @property
+    def native_value(self) -> StateType:
+        """The figure now."""
+        return self.entity_description.value_fn(self.coordinator.data)
+
+
+class UpsNodeSensor(UpscoreUpsEntity, SensorEntity):
+    """The node the UPS is plugged into."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "node"
+
+    def __init__(self, coordinator: UpscoreCoordinator, ups_id: str) -> None:
+        """The UPS's node."""
+        super().__init__(coordinator, ups_id, "node")
+
+    @property
+    def available(self) -> bool:
+        """Known while the cluster lists the UPS, its node down or not."""
+        return self.coordinator.last_update_success and self.ups is not None
+
+    @property
+    def native_value(self) -> str | None:
+        """The node's name."""
+        ups = self.ups
+        return self.coordinator.data.node_of(ups) if ups is not None else None
 
 
 class UpsStateSensor(UpscoreUpsEntity, SensorEntity):

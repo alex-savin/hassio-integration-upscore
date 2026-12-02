@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Only the cluster and its UPSes: nodes no longer get devices of their
+  own (they had no entities). Each UPS's device is under the cluster's
+  and keeps the node in its name, "CP1500PFCLCD (srv-a)", and in a new
+  diagnostic sensor, Node. The old node devices are removed when the
+  integration starts.
+- The cluster's device (a service now, as in the MQTT Core and DNS Core
+  integrations) shows the cluster: UPSes, UPSes on battery, Members alive,
+  Members and Leader, and Shared settings, a problem while a live member's
+  settings are out of sync or have diverged (which members, as an
+  attribute). Without a cluster, the members' figures are unavailable.
+
 ## 0.1.3 — 2026-12-02
 
 - A node renamed (UPS Core 0.14.1 renames it while it runs) keeps its
