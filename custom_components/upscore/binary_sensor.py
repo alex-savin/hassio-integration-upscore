@@ -1,4 +1,4 @@
-"""Binary sensors: each UPS's flags and connection, and whether each host is on."""
+"""Binary sensors: the cluster's shared settings, each UPS's flags, each host's power."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import UpscoreCoordinator
-from .entity import NewItems, UpscoreHostEntity, UpscoreUpsEntity
+from .entity import NewItems, UpscoreClusterEntity, UpscoreHostEntity, UpscoreUpsEntity
 from .pyupscore import Ups
 
 if TYPE_CHECKING:
@@ -93,10 +93,11 @@ async def async_setup_entry(
     entry: UpscoreConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add each UPS's binary sensors and each host's, now and as they appear."""
+    """Add the cluster's binary sensor, each UPS's and each host's, as they appear."""
     coordinator = entry.runtime_data
     ups_items = NewItems(coordinator)
     host_items = NewItems(coordinator, hosts=True)
+    async_add_entities([SharedSettingsSensor(coordinator)])
 
     @callback
     def add() -> None:
@@ -116,6 +117,47 @@ async def async_setup_entry(
 
     add()
     entry.async_on_unload(coordinator.async_add_listener(add))
+
+
+# A member's shared settings that will not come right by themselves; "syncing"
+# will, and an isolated member keeps its own on purpose.
+SETTINGS_PROBLEMS = frozenset({"out-of-sync", "diverged"})
+
+
+class SharedSettingsSensor(UpscoreClusterEntity, BinarySensorEntity):
+    """A live member whose shared settings are not the cluster's."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "shared_settings"
+
+    def __init__(self, coordinator: UpscoreCoordinator) -> None:
+        """The cluster's shared settings."""
+        super().__init__(coordinator, "shared_settings")
+
+    @property
+    def available(self) -> bool:
+        """A cluster runs."""
+        return super().available and self.coordinator.data.clustered
+
+    @property
+    def is_on(self) -> bool:
+        """A live member is out of sync or has diverged."""
+        cluster = self.coordinator.data.cluster
+        return cluster is not None and any(
+            m.alive and m.config in SETTINGS_PROBLEMS for m in cluster.members
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, list[str]] | None:
+        """The members it is about."""
+        cluster = self.coordinator.data.cluster
+        names = [
+            m.name
+            for m in (cluster.members if cluster is not None else ())
+            if m.alive and m.config in SETTINGS_PROBLEMS
+        ]
+        return {"members": names} if names else None
 
 
 class UpsFlagSensor(UpscoreUpsEntity, BinarySensorEntity):

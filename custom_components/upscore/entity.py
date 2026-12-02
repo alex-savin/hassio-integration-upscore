@@ -1,8 +1,10 @@
 """Devices and base entities.
 
-The devices: the hub (the cluster, or the one node without a cluster), a
-device per member node pointing to it, a device per UPS pointing to the
-node it is attached to, and a device per host of the rules document.
+The devices: the hub (the cluster, or the one node without a cluster) with
+the cluster's own sensors, a device per UPS under it, named with the node
+it is plugged into, and a device per host of the rules document. Nodes
+have no device of their own (0.2.0): a UPS's node is in its name and its
+Node sensor.
 """
 
 from __future__ import annotations
@@ -10,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, MANUFACTURER, MODEL_CLUSTER, MODEL_HOST, MODEL_NODE, VENDORS
@@ -24,16 +26,6 @@ if TYPE_CHECKING:
 def hub_identifier(entry: ConfigEntry[Any]) -> str:
     """The hub's identifier: the entry's unique ID (the cluster, or the node)."""
     return entry.unique_id or entry.entry_id
-
-
-def node_identifier(entry: ConfigEntry[Any], name: str) -> str:
-    """A member node's identifier, by its name: what its UPSes' devices point to."""
-    return f"{hub_identifier(entry)}|node|{name}"
-
-
-def node_id_identifier(entry: ConfigEntry[Any], node_id: str) -> str:
-    """A member node's identifier by its ID, which a rename keeps."""
-    return f"{hub_identifier(entry)}|node-id|{node_id}"
 
 
 def ups_identifier(entry: ConfigEntry[Any], ups_id: str) -> str:
@@ -50,57 +42,16 @@ def hub_device_info(
     entry: ConfigEntry[Any], data: UpscoreData, url: str
 ) -> dict[str, Any]:
     """The hub device's registry arguments."""
-    clustered = data.cluster is not None and data.cluster.running
+    clustered = data.clustered
     return {
         "identifiers": {(DOMAIN, hub_identifier(entry))},
+        "entry_type": DeviceEntryType.SERVICE,
         "manufacturer": MANUFACTURER,
         "model": MODEL_CLUSTER if clustered else MODEL_NODE,
         "name": entry.title,
         "sw_version": None if clustered else data.device.version,
         "configuration_url": url,
     }
-
-
-def node_names(data: UpscoreData) -> set[str]:
-    """Every node a device stands for: the members, and each UPS's node."""
-    names = set(data.node_names())
-    names.update(data.node_of(u) for u in data.ups.values())
-    return names
-
-
-def node_ids(data: UpscoreData) -> dict[str, str]:
-    """The node ID of each node known by one: the members, or this node alone."""
-    if data.cluster is None:
-        return {}
-    if not data.cluster.running:
-        return {data.self_name: data.cluster.node_id} if data.cluster.node_id else {}
-    return {m.name: m.node_id for m in data.cluster.members if m.name and m.node_id}
-
-
-def node_device_info(
-    entry: ConfigEntry[Any],
-    data: UpscoreData,
-    name: str,
-    hub_id: str | None,
-    node_id: str | None = None,
-) -> DeviceInfo:
-    """A member node's device, under the hub: by its name, and its ID when known."""
-    version = data.device.version if name == data.self_name else None
-    if data.cluster is not None:
-        for member in data.cluster.members:
-            if member.name == name and member.version:
-                version = member.version
-    identifiers = {(DOMAIN, node_identifier(entry, name))}
-    if node_id:
-        identifiers.add((DOMAIN, node_id_identifier(entry, node_id)))
-    return DeviceInfo(
-        identifiers=identifiers,
-        manufacturer=MANUFACTURER,
-        model=MODEL_NODE,
-        name=name,
-        sw_version=version,
-        via_device_id=hub_id,
-    )
 
 
 def ups_vendor(ups: Ups) -> str | None:
@@ -114,9 +65,9 @@ def ups_device_name(ups: Ups, node: str) -> str:
 
 
 def ups_device_info(
-    entry: ConfigEntry[Any], ups: Ups, node: str, node_id: str | None
+    entry: ConfigEntry[Any], ups: Ups, node: str, hub_id: str | None
 ) -> DeviceInfo:
-    """A UPS's device, under the node it is attached to, named with it."""
+    """A UPS's device, under the hub, named with the node it is attached to."""
     return DeviceInfo(
         identifiers={(DOMAIN, ups_identifier(entry, ups.id))},
         manufacturer=ups_vendor(ups),
@@ -126,7 +77,7 @@ def ups_device_info(
         else None,
         serial_number=ups.serial or None,
         name=ups_device_name(ups, node),
-        via_device_id=node_id,
+        via_device_id=hub_id,
     )
 
 
@@ -156,9 +107,11 @@ class UpscoreUpsEntity(CoordinatorEntity[UpscoreCoordinator]):
         self._attr_unique_id = f"{ups_identifier(entry, ups_id)}|{key}"
         data = coordinator.data
         ups = data.ups[ups_id]
-        node = data.node_of(ups)
         self._attr_device_info = ups_device_info(
-            entry, ups, node, coordinator.device_ids.get(node_identifier(entry, node))
+            entry,
+            ups,
+            data.node_of(ups),
+            coordinator.device_ids.get(hub_identifier(entry)),
         )
 
     @property
@@ -175,6 +128,21 @@ class UpscoreUpsEntity(CoordinatorEntity[UpscoreCoordinator]):
             and ups is not None
             and ups.conn != "absent"
             and ups.node_up
+        )
+
+
+class UpscoreClusterEntity(CoordinatorEntity[UpscoreCoordinator]):
+    """An entity of the hub: the cluster's own figures."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: UpscoreCoordinator, key: str) -> None:
+        """Attach the entity to the hub's device."""
+        super().__init__(coordinator)
+        entry: UpscoreConfigEntry = coordinator.config_entry
+        self._attr_unique_id = f"{hub_identifier(entry)}|{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, hub_identifier(entry))}
         )
 
 

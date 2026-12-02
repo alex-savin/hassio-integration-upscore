@@ -297,6 +297,7 @@ class ClusterMember:
     http_port: int | None
     version: str
     leader: bool
+    config: str = ""  # its shared settings against this node's: in-sync, diverged...
 
     @property
     def alive(self) -> bool:
@@ -336,6 +337,7 @@ class ClusterStatus:
                     http_port=_int(m, "http_port"),
                     version=_str(m, "version"),
                     leader=_bool(m, "leader"),
+                    config=_str(m, "config"),
                 )
             )
         running = _bool(d, "running")

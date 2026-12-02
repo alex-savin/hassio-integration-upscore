@@ -15,6 +15,12 @@
       },
       "testing": {
         "default": "mdi:battery-sync"
+      },
+      "shared_settings": {
+        "default": "mdi:sync",
+        "state": {
+          "on": "mdi:sync-alert"
+        }
       }
     },
     "button": {
@@ -48,6 +54,27 @@
           "comm_lost": "mdi:lan-disconnect",
           "absent": "mdi:power-plug-off"
         }
+      },
+      "ups_on_battery": {
+        "default": "mdi:battery-arrow-down",
+        "state": {
+          "0": "mdi:power-plug"
+        }
+      },
+      "ups_count": {
+        "default": "mdi:power-plug-battery"
+      },
+      "members_alive": {
+        "default": "mdi:server-network"
+      },
+      "members": {
+        "default": "mdi:server-network-outline"
+      },
+      "leader": {
+        "default": "mdi:crown"
+      },
+      "node": {
+        "default": "mdi:server"
       }
     },
     "switch": {
