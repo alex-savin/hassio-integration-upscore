@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.3 — 2026-12-02
 
 - A node renamed (UPS Core 0.14.1 renames it while it runs) keeps its
   device: the device takes the new name, and its UPSes' devices are named
