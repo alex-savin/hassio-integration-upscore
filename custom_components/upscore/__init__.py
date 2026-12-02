@@ -9,14 +9,18 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN
-from .coordinator import UpscoreCoordinator
+from .const import DOMAIN, LOGGER
+from .coordinator import UpscoreCoordinator, UpscoreData
 from .entity import (
     hub_device_info,
     hub_identifier,
     node_device_info,
+    node_id_identifier,
     node_identifier,
+    node_ids,
     node_names,
+    ups_device_name,
+    ups_identifier,
 )
 
 PLATFORMS: list[Platform] = [
@@ -51,20 +55,44 @@ async def async_setup_entry(hass: HomeAssistant, entry: UpscoreConfigEntry) -> b
     )
     coordinator.device_ids[hub_identifier(entry)] = hub.id
 
-    @callback
-    def add_nodes() -> None:
-        for name in sorted(node_names(coordinator.data)):
-            key = node_identifier(entry, name)
-            if key in coordinator.device_ids:
-                continue
-            node = registry.async_get_or_create(
-                config_entry_id=entry.entry_id,
-                **node_device_info(entry, coordinator.data, name, hub.id),
-            )
-            coordinator.device_ids[key] = node.id
+    last: list[object] = [None]
 
-    add_nodes()
-    entry.async_on_unload(coordinator.async_add_listener(add_nodes))
+    @callback
+    def sync_devices() -> None:
+        """Each node's device, and each UPS's under it, as the names are now.
+
+        A node renamed keeps its device (found by its ID), and its UPSes'
+        devices take the new name; done again only when a name moved.
+        """
+        data = coordinator.data
+        ids = node_ids(data)
+        names = sorted(node_names(data))
+        attached = sorted((u.id, data.node_of(u), u.model) for u in data.ups.values())
+        now = (names, sorted(ids.items()), attached)
+        if now == last[0]:
+            return
+        last[0] = now
+        for name in names:
+            node = _sync_node(
+                registry, entry, data, name, node_id=ids.get(name), hub_id=hub.id
+            )
+            coordinator.device_ids[node_identifier(entry, name)] = node.id
+        for ups in data.ups.values():
+            device = registry.async_get_device(
+                identifiers={(DOMAIN, ups_identifier(entry, ups.id))}
+            )
+            if device is None:
+                continue  # its entities make it
+            node_name = data.node_of(ups)
+            name = ups_device_name(ups, node_name)
+            via = coordinator.device_ids.get(node_identifier(entry, node_name))
+            if device.name != name or (via is not None and device.via_device_id != via):
+                registry.async_update_device(
+                    device.id, name=name, via_device_id=via or device.via_device_id
+                )
+
+    sync_devices()
+    entry.async_on_unload(coordinator.async_add_listener(sync_devices))
     if not coordinator.show_hosts:
         # Hosts not wanted (the option, off by default): their devices go.
         prefix = f"{hub_identifier(entry)}|host|"
@@ -79,6 +107,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: UpscoreConfigEntry) -> b
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.async_start_stream()
     return True
+
+
+def _sync_node(
+    registry: dr.DeviceRegistry,
+    entry: UpscoreConfigEntry,
+    data: UpscoreData,
+    name: str,
+    *,
+    node_id: str | None,
+    hub_id: str,
+) -> DeviceEntry:
+    """A node's device by its name; renamed when its ID's device has another."""
+    info = node_device_info(entry, data, name, hub_id, node_id)
+    by_name = (DOMAIN, node_identifier(entry, name))
+    if node_id:
+        by_id = (DOMAIN, node_id_identifier(entry, node_id))
+        device = registry.async_get_device(identifiers={by_id})
+        if device is not None and by_name not in device.identifiers:
+            if registry.async_get_device(identifiers={by_name}) is None:
+                LOGGER.debug("Node %s is %s now", device.name, name)
+                return (
+                    registry.async_update_device(
+                        device.id, name=name, new_identifiers={by_name, by_id}
+                    )
+                    or device
+                )
+            # a device by the new name already (made before the ID was kept):
+            # it takes the ID, the old one is left to remove
+            registry.async_update_device(
+                device.id, new_identifiers=device.identifiers - {by_id}
+            )
+    return registry.async_get_or_create(config_entry_id=entry.entry_id, **info)
 
 
 async def _async_options_changed(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+from dataclasses import replace
 import json
 from typing import Any
 from unittest.mock import patch
@@ -12,8 +14,10 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.upscore import async_remove_config_entry_device
 from custom_components.upscore.const import CONF_HOSTS, DOMAIN, EVENT_UPSCORE
-from custom_components.upscore.entity import ups_vendor
+from custom_components.upscore.coordinator import UpscoreData
+from custom_components.upscore.entity import node_ids, ups_vendor
 from custom_components.upscore.pyupscore import (
+    ClusterStatus,
     SseMessage,
     Ups,
     UpscoreAuthenticationError,
@@ -27,6 +31,9 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 
 from .common import (
+    CLUSTER,
+    NODE_A,
+    NODE_B,
     UNIQUE_ID,
     UPS_DESK,
     UPS_DESK_JSON,
@@ -59,6 +66,8 @@ async def test_setup_devices(
     )
     assert node_a is not None
     assert node_b is not None
+    assert (DOMAIN, f"{UNIQUE_ID}|node-id|{NODE_A}") in node_a.identifiers
+    assert (DOMAIN, f"{UNIQUE_ID}|node-id|{NODE_B}") in node_b.identifiers
     assert node_a.via_device_id == hub.id
     assert node_b.sw_version == "0.12.1"
     rack = devices.async_get_device_by_identifier(
@@ -208,6 +217,84 @@ async def test_new_ups_appears(
         (DOMAIN, f"{UNIQUE_ID}|node|rack-c"), init_integration.entry_id
     )
     assert node_c is not None
+
+
+def _renamed(coordinator: Any, name: str) -> None:
+    """The cluster as it is once rack-b is called `name`: its member, its UPS."""
+    cluster = copy.deepcopy(CLUSTER)
+    cluster["members"][1]["name"] = name
+    data = coordinator.data
+    coordinator.async_set_updated_data(
+        UpscoreData(
+            device=data.device,
+            cluster=ClusterStatus.from_dict(cluster),
+            ups={
+                UPS_RACK: data.ups[UPS_RACK],
+                UPS_DESK: Ups.from_dict(dict(UPS_DESK_JSON, node=name)),
+            },
+            hosts=data.hosts,
+        )
+    )
+
+
+async def test_node_renamed(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """A member renamed keeps its device; its UPS's device takes the name."""
+    devices = dr.async_get(hass)
+    entry_id = init_integration.entry_id
+    node_b = devices.async_get_device_by_identifier(
+        (DOMAIN, f"{UNIQUE_ID}|node|rack-b"), entry_id
+    )
+    _renamed(init_integration.runtime_data, "rack-z")
+    await hass.async_block_till_done()
+    renamed = devices.async_get_device_by_identifier(
+        (DOMAIN, f"{UNIQUE_ID}|node|rack-z"), entry_id
+    )
+    assert renamed is not None
+    assert renamed.id == node_b.id
+    assert renamed.name == "rack-z"
+    assert (
+        devices.async_get_device_by_identifier(
+            (DOMAIN, f"{UNIQUE_ID}|node|rack-b"), entry_id
+        )
+        is None
+    )
+    desk = devices.async_get_device_by_identifier(
+        (DOMAIN, f"{UNIQUE_ID}|ups|{UPS_DESK}"), entry_id
+    )
+    assert desk.name == "CP1500PFCLCDa (rack-z)"
+    assert desk.via_device_id == node_b.id
+    # its entities keep their IDs; their names follow the device's
+    state = hass.states.get("sensor.cp1500pfclcda_rack_b_charge")
+    assert state.attributes["friendly_name"] == "CP1500PFCLCDa (rack-z) Charge"
+
+
+async def test_node_renamed_onto_a_device(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """A device by the new name already (an older release made it): it takes
+    the node's ID, and the old one is left for people to remove."""
+    devices = dr.async_get(hass)
+    entry_id = init_integration.entry_id
+    node_b = devices.async_get_device_by_identifier(
+        (DOMAIN, f"{UNIQUE_ID}|node|rack-b"), entry_id
+    )
+    made = devices.async_get_or_create(
+        config_entry_id=entry_id, identifiers={(DOMAIN, f"{UNIQUE_ID}|node|rack-z")}
+    )
+    _renamed(init_integration.runtime_data, "rack-z")
+    await hass.async_block_till_done()
+    made = devices.async_get(made.id)
+    assert (DOMAIN, f"{UNIQUE_ID}|node-id|{NODE_B}") in made.identifiers
+    old = devices.async_get(node_b.id)
+    assert old.identifiers == {(DOMAIN, f"{UNIQUE_ID}|node|rack-b")}
+    desk = devices.async_get_device_by_identifier(
+        (DOMAIN, f"{UNIQUE_ID}|ups|{UPS_DESK}"), entry_id
+    )
+    assert desk.via_device_id == made.id
+    assert await async_remove_config_entry_device(hass, init_integration, old)
+    assert not await async_remove_config_entry_device(hass, init_integration, made)
 
 
 async def test_gap_reads_again(
@@ -372,6 +459,18 @@ async def test_unload_and_remove_device(
     assert await async_remove_config_entry_device(hass, init_integration, stale)
     assert await hass.config_entries.async_unload(init_integration.entry_id)
     assert init_integration.state is ConfigEntryState.NOT_LOADED
+
+
+def test_node_ids(init_integration: MockConfigEntry) -> None:
+    """Each member's ID; out of a cluster, this node's alone; no read, none."""
+    data = init_integration.runtime_data.data
+    assert node_ids(data) == {"rack-a": NODE_A, "rack-b": NODE_B}
+    alone = copy.deepcopy(CLUSTER)
+    alone["running"] = False
+    assert node_ids(replace(data, cluster=ClusterStatus.from_dict(alone))) == {
+        "rack-a": NODE_A
+    }
+    assert node_ids(replace(data, cluster=None)) == {}
 
 
 def test_vendor() -> None:
