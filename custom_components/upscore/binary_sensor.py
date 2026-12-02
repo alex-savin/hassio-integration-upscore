@@ -11,12 +11,19 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorEntityDescription,
 )
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import UpscoreCoordinator
-from .entity import NewItems, UpscoreClusterEntity, UpscoreHostEntity, UpscoreUpsEntity
+from .entity import (
+    NewItems,
+    UpscoreClusterEntity,
+    UpscoreEntity,
+    UpscoreHostEntity,
+    UpscoreUpsEntity,
+    with_upscore_ids,
+)
 from .pyupscore import Ups
 
 if TYPE_CHECKING:
@@ -97,11 +104,15 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     ups_items = NewItems(coordinator)
     host_items = NewItems(coordinator, hosts=True)
-    async_add_entities([SharedSettingsSensor(coordinator)])
+    async_add_entities(
+        with_upscore_ids(
+            Platform.BINARY_SENSOR, coordinator, [SharedSettingsSensor(coordinator)]
+        )
+    )
 
     @callback
     def add() -> None:
-        entities: list[BinarySensorEntity] = []
+        entities: list[UpscoreEntity] = []
         for ups_id in ups_items.new():
             ups = coordinator.data.ups[ups_id]
             entities.extend(
@@ -113,7 +124,9 @@ async def async_setup_entry(
             HostOnSensor(coordinator, host_id) for host_id in host_items.new()
         )
         if entities:
-            async_add_entities(entities)
+            async_add_entities(
+                with_upscore_ids(Platform.BINARY_SENSOR, coordinator, entities)
+            )
 
     add()
     entry.async_on_unload(coordinator.async_add_listener(add))

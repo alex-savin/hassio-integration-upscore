@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 — 2026-12-02
+
+- Entity IDs begin with `upscore_`. A UPS's: its node, its model, then
+  the entity's name, `sensor.upscore_srv_a_cp1500pfclcd_charge`; a second
+  UPS of the same model on that node, `..._srv_a_cp1500pfclcd_2_charge`.
+  The cluster's: `sensor.upscore_home_power_upses_on_battery`. This names
+  new entities;
+  ones Home Assistant already has keep their IDs, as it always keeps them.
+  Its "Recreate entity ID" gives an entity the new one; automations that
+  name the old one then need the new.
+
 ## 0.2.0 — 2026-12-02
 
 - Only the cluster and its UPSes: nodes no longer get devices of their

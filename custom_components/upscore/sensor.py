@@ -15,6 +15,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
+    Platform,
     UnitOfApparentPower,
     UnitOfElectricPotential,
     UnitOfFrequency,
@@ -28,7 +29,14 @@ from homeassistant.helpers.typing import StateType
 
 from .const import UPS_STATES
 from .coordinator import UpscoreCoordinator, UpscoreData
-from .entity import NewItems, UpscoreClusterEntity, UpscoreHostEntity, UpscoreUpsEntity
+from .entity import (
+    NewItems,
+    UpscoreClusterEntity,
+    UpscoreEntity,
+    UpscoreHostEntity,
+    UpscoreUpsEntity,
+    with_upscore_ids,
+)
 from .pyupscore import ClusterMember, Ups
 
 if TYPE_CHECKING:
@@ -198,11 +206,17 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     ups_items = NewItems(coordinator)
     host_items = NewItems(coordinator, hosts=True)
-    async_add_entities(ClusterSensor(coordinator, d) for d in CLUSTER_SENSORS)
+    async_add_entities(
+        with_upscore_ids(
+            Platform.SENSOR,
+            coordinator,
+            (ClusterSensor(coordinator, d) for d in CLUSTER_SENSORS),
+        )
+    )
 
     @callback
     def add() -> None:
-        entities: list[SensorEntity] = []
+        entities: list[UpscoreEntity] = []
         for ups_id in ups_items.new():
             ups = coordinator.data.ups[ups_id]
             entities.append(UpsStateSensor(coordinator, ups_id))
@@ -216,7 +230,7 @@ async def async_setup_entry(
             HostPowerSensor(coordinator, host_id) for host_id in host_items.new()
         )
         if entities:
-            async_add_entities(entities)
+            async_add_entities(with_upscore_ids(Platform.SENSOR, coordinator, entities))
 
     add()
     entry.async_on_unload(coordinator.async_add_listener(add))

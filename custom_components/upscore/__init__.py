@@ -7,6 +7,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntry
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
@@ -36,6 +37,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: UpscoreConfigEntry) -> b
     coordinator = UpscoreCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    coordinator.entity_names = await async_get_translations(
+        hass, "en", "entity", {DOMAIN}
+    )
 
     # The hub first: every UPS's device and every host's is under it.
     registry = dr.async_get(hass)
