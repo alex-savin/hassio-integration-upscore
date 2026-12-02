@@ -100,6 +100,14 @@ def test_models() -> None:
     assert not ups.values["charge"].derived
     desk = Ups.from_dict(UPS_DESK_JSON)
     assert desk.node == "rack-b"
+    # the model: the node's (0.13.3), else the product without APC's firmware
+    assert ups.model == "OR1500LCDRT2U"
+    apc = "Back-UPS XS 1500G FW:866.L8 .D USB FW:L8"
+    assert Ups.from_dict(dict(UPS_DESK_JSON, product=apc)).model == "Back-UPS XS 1500G"
+    assert (
+        Ups.from_dict(dict(UPS_DESK_JSON, product=apc, model="BX1500G")).model
+        == "BX1500G"
+    )
     # odd members are left out, not refused
     odd = Ups.from_dict(
         {
