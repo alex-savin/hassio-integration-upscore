@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 — 2026-12-01
 
 - The first version: every UPS of a UPS Core cluster as a device with its
   readings, flags, self-tests and beeper; an event entity per UPS and
