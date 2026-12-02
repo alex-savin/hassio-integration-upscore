@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 — 2026-12-02
+
+- Legrand and EcoFlow UPSes show their brand (as UPS Core 0.13.0 knows it).
+- An APC's model is named without the firmware it appends to it ("Back-UPS
+  XS 1500G", not "Back-UPS XS 1500G FW:866.L8 .D USB FW:L8"): UPS Core
+  0.13.3's `model`, or the product cut the same way from an older node.
+
 ## 0.1.1 — 2026-12-01
 
 - Each UPS's brand is its manufacturer: CyberPower, APC, Eaton... (from

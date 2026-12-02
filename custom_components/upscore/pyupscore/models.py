@@ -25,6 +25,15 @@ def _str(data: Mapping[str, Any], key: str, default: str = "") -> str:
     return value if isinstance(value, str) else default
 
 
+def model_name(product: str) -> str:
+    """The model as a person reads it: without the firmware APC appends.
+
+    "Back-UPS XS 1500G FW:866.L8 .D USB FW:L8" is "Back-UPS XS 1500G"; UPS
+    Core 0.13.3 gives this as `model`, an older node only the product.
+    """
+    return product.split(" FW:", 1)[0].strip()
+
+
 def _int(data: Mapping[str, Any], key: str) -> int | None:
     value = data.get(key)
     if isinstance(value, bool) or not isinstance(value, int | float):
@@ -120,6 +129,7 @@ class Ups:
     manufacturer: str
     vendor: str  # the brand (UPS Core 0.12.3); "" from an older node
     product: str
+    model: str  # the product without APC's firmware (UPS Core 0.13.3)
     serial: str
     vendor_id: str
     product_id: str
@@ -160,6 +170,7 @@ class Ups:
             manufacturer=_str(d, "manufacturer"),
             vendor=_str(d, "vendor"),
             product=_str(d, "product"),
+            model=_str(d, "model") or model_name(_str(d, "product")),
             serial=_str(d, "serial"),
             vendor_id=_str(d, "vendor_id"),
             product_id=_str(d, "product_id"),

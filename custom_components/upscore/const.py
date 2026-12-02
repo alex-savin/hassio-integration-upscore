@@ -38,6 +38,8 @@ VENDORS: Final[dict[str, str]] = {
     "09ae": "Tripp Lite",
     "0d9f": "Powercom",
     "10af": "Liebert",
+    "1cb0": "Legrand",
+    "3746": "EcoFlow",
 }
 
 # The token the flow makes: the UPSes, hosts and events (status read); the

@@ -94,12 +94,12 @@ def ups_device_info(
     return DeviceInfo(
         identifiers={(DOMAIN, ups_identifier(entry, ups.id))},
         manufacturer=ups_vendor(ups),
-        model=ups.product or None,
+        model=ups.model or None,
         model_id=f"{ups.vendor_id}:{ups.product_id}"
         if ups.vendor_id and ups.product_id
         else None,
         serial_number=ups.serial or None,
-        name=f"{ups.product or ups.id} ({node})",
+        name=f"{ups.model or ups.id} ({node})",
         via_device_id=node_id,
     )
 
