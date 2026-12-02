@@ -27,8 +27,13 @@ def hub_identifier(entry: ConfigEntry[Any]) -> str:
 
 
 def node_identifier(entry: ConfigEntry[Any], name: str) -> str:
-    """A member node's identifier."""
+    """A member node's identifier, by its name: what its UPSes' devices point to."""
     return f"{hub_identifier(entry)}|node|{name}"
+
+
+def node_id_identifier(entry: ConfigEntry[Any], node_id: str) -> str:
+    """A member node's identifier by its ID, which a rename keeps."""
+    return f"{hub_identifier(entry)}|node-id|{node_id}"
 
 
 def ups_identifier(entry: ConfigEntry[Any], ups_id: str) -> str:
@@ -63,17 +68,33 @@ def node_names(data: UpscoreData) -> set[str]:
     return names
 
 
+def node_ids(data: UpscoreData) -> dict[str, str]:
+    """The node ID of each node known by one: the members, or this node alone."""
+    if data.cluster is None:
+        return {}
+    if not data.cluster.running:
+        return {data.self_name: data.cluster.node_id} if data.cluster.node_id else {}
+    return {m.name: m.node_id for m in data.cluster.members if m.name and m.node_id}
+
+
 def node_device_info(
-    entry: ConfigEntry[Any], data: UpscoreData, name: str, hub_id: str | None
+    entry: ConfigEntry[Any],
+    data: UpscoreData,
+    name: str,
+    hub_id: str | None,
+    node_id: str | None = None,
 ) -> DeviceInfo:
-    """A member node's device, under the hub."""
+    """A member node's device, under the hub: by its name, and its ID when known."""
     version = data.device.version if name == data.self_name else None
     if data.cluster is not None:
         for member in data.cluster.members:
             if member.name == name and member.version:
                 version = member.version
+    identifiers = {(DOMAIN, node_identifier(entry, name))}
+    if node_id:
+        identifiers.add((DOMAIN, node_id_identifier(entry, node_id)))
     return DeviceInfo(
-        identifiers={(DOMAIN, node_identifier(entry, name))},
+        identifiers=identifiers,
         manufacturer=MANUFACTURER,
         model=MODEL_NODE,
         name=name,
@@ -85,6 +106,11 @@ def node_device_info(
 def ups_vendor(ups: Ups) -> str | None:
     """The UPS's brand: the node's word for it, else by its USB vendor ID."""
     return ups.vendor or VENDORS.get(ups.vendor_id.lower()) or ups.manufacturer or None
+
+
+def ups_device_name(ups: Ups, node: str) -> str:
+    """A UPS's device name: its model, and the node it is attached to."""
+    return f"{ups.model or ups.id} ({node})"
 
 
 def ups_device_info(
@@ -99,7 +125,7 @@ def ups_device_info(
         if ups.vendor_id and ups.product_id
         else None,
         serial_number=ups.serial or None,
-        name=f"{ups.model or ups.id} ({node})",
+        name=ups_device_name(ups, node),
         via_device_id=node_id,
     )
 

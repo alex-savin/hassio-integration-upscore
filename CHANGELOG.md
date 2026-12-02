@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.3 — 2026-12-02
+
+- A node renamed (UPS Core 0.14.1 renames it while it runs) keeps its
+  device: the device takes the new name, and its UPSes' devices are named
+  with it ("CP1500PFCLCD (srv-b)") and stay under it, without a reload.
+  Each node's device is now known by its node ID as well as its name. Entity
+  IDs are kept, as Home Assistant always keeps them; their names follow the
+  device's. A node renamed before this version left its old device behind:
+  remove it from the device's page.
+
 ## 0.1.2 — 2026-12-02
 
 - Legrand and EcoFlow UPSes show their brand (as UPS Core 0.13.0 knows it).
