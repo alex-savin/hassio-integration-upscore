@@ -5,12 +5,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from homeassistant.components.event import EventEntity
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import UPS_EVENT_TYPES
 from .coordinator import UpscoreCoordinator
-from .entity import NewItems, UpscoreUpsEntity
+from .entity import NewItems, UpscoreUpsEntity, with_upscore_ids
 from .pyupscore import Event
 
 if TYPE_CHECKING:
@@ -31,7 +32,13 @@ async def async_setup_entry(
     @callback
     def add() -> None:
         if fresh := items.new():
-            async_add_entities(UpsEventEntity(coordinator, u) for u in fresh)
+            async_add_entities(
+                with_upscore_ids(
+                    Platform.EVENT,
+                    coordinator,
+                    (UpsEventEntity(coordinator, u) for u in fresh),
+                )
+            )
 
     add()
     entry.async_on_unload(coordinator.async_add_listener(add))

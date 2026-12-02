@@ -114,6 +114,8 @@ class UpscoreCoordinator(DataUpdateCoordinator[UpscoreData]):
         # The registry IDs of the hub's and the nodes' devices, by identifier:
         # what a UPS's or host's device points to.
         self.device_ids: dict[str, str] = {}
+        # The entities' names in English, for their IDs (entity.with_upscore_ids).
+        self.entity_names: dict[str, str] = {}
 
     # ---- the minute's read ------------------------------------------------------------
 

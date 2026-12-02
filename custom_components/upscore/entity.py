@@ -9,11 +9,13 @@ Node sensor.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import slugify
 
 from .const import DOMAIN, MANUFACTURER, MODEL_CLUSTER, MODEL_HOST, MODEL_NODE, VENDORS
 from .coordinator import UpscoreCoordinator, UpscoreData
@@ -94,10 +96,36 @@ def host_device_info(
     )
 
 
-class UpscoreUpsEntity(CoordinatorEntity[UpscoreCoordinator]):
-    """An entity of one UPS."""
+class UpscoreEntity(CoordinatorEntity[UpscoreCoordinator]):
+    """An entity of the integration: its ID starts with `upscore_` (0.3.0)."""
 
     _attr_has_entity_name = True
+    # The device's name when the entity was made: the middle of its ID.
+    id_device: str = ""
+
+
+def with_upscore_ids[E: UpscoreEntity](
+    domain: str, coordinator: UpscoreCoordinator, entities: Iterable[E]
+) -> list[E]:
+    """Each entity's ID suggested as `<domain>.upscore_<device>_<name>`.
+
+    The name is the entity's in English (as Home Assistant makes IDs), from
+    the integration's translations. Home Assistant takes the suggestion for
+    an entity it has not registered yet, and for "Recreate entity IDs"; an
+    entity it has keeps its ID.
+    """
+    made = list(entities)
+    for entity in made:
+        key = entity.translation_key or ""
+        name = coordinator.entity_names.get(
+            f"component.{DOMAIN}.entity.{domain}.{key}.name", key
+        )
+        entity.entity_id = f"{domain}.{slugify(f'{DOMAIN} {entity.id_device} {name}')}"
+    return made
+
+
+class UpscoreUpsEntity(UpscoreEntity):
+    """An entity of one UPS."""
 
     def __init__(self, coordinator: UpscoreCoordinator, ups_id: str, key: str) -> None:
         """Attach the entity to the UPS's device."""
@@ -107,11 +135,10 @@ class UpscoreUpsEntity(CoordinatorEntity[UpscoreCoordinator]):
         self._attr_unique_id = f"{ups_identifier(entry, ups_id)}|{key}"
         data = coordinator.data
         ups = data.ups[ups_id]
+        node = data.node_of(ups)
+        self.id_device = ups_device_name(ups, node)
         self._attr_device_info = ups_device_info(
-            entry,
-            ups,
-            data.node_of(ups),
-            coordinator.device_ids.get(hub_identifier(entry)),
+            entry, ups, node, coordinator.device_ids.get(hub_identifier(entry))
         )
 
     @property
@@ -131,25 +158,22 @@ class UpscoreUpsEntity(CoordinatorEntity[UpscoreCoordinator]):
         )
 
 
-class UpscoreClusterEntity(CoordinatorEntity[UpscoreCoordinator]):
+class UpscoreClusterEntity(UpscoreEntity):
     """An entity of the hub: the cluster's own figures."""
-
-    _attr_has_entity_name = True
 
     def __init__(self, coordinator: UpscoreCoordinator, key: str) -> None:
         """Attach the entity to the hub's device."""
         super().__init__(coordinator)
         entry: UpscoreConfigEntry = coordinator.config_entry
+        self.id_device = entry.title
         self._attr_unique_id = f"{hub_identifier(entry)}|{key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, hub_identifier(entry))}
         )
 
 
-class UpscoreHostEntity(CoordinatorEntity[UpscoreCoordinator]):
+class UpscoreHostEntity(UpscoreEntity):
     """An entity of one host of the rules document."""
-
-    _attr_has_entity_name = True
 
     def __init__(self, coordinator: UpscoreCoordinator, host_id: str, key: str) -> None:
         """Attach the entity to the host's device."""
@@ -157,10 +181,10 @@ class UpscoreHostEntity(CoordinatorEntity[UpscoreCoordinator]):
         entry: UpscoreConfigEntry = coordinator.config_entry
         self.host_id = host_id
         self._attr_unique_id = f"{host_identifier(entry, host_id)}|{key}"
+        host = coordinator.data.hosts[host_id]
+        self.id_device = host.name
         self._attr_device_info = host_device_info(
-            entry,
-            coordinator.data.hosts[host_id],
-            coordinator.device_ids.get(hub_identifier(entry)),
+            entry, host, coordinator.device_ids.get(hub_identifier(entry))
         )
 
     @property

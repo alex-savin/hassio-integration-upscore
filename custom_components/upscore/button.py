@@ -5,14 +5,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import DOMAIN
 from .coordinator import UpscoreCoordinator
-from .entity import NewItems, UpscoreUpsEntity
+from .entity import NewItems, UpscoreUpsEntity, with_upscore_ids
 from .pyupscore import UpscoreConflictError, UpscoreError
 
 if TYPE_CHECKING:
@@ -62,7 +62,7 @@ async def async_setup_entry(
                 if d.key in available
             )
         if entities:
-            async_add_entities(entities)
+            async_add_entities(with_upscore_ids(Platform.BUTTON, coordinator, entities))
 
     @callback
     def add() -> None:
