@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — 2026-12-02
 
 - Entity IDs begin with `upscore_`. A UPS's: its node, its model, then
   the entity's name, `sensor.upscore_srv_a_cp1500pfclcd_charge`; a second
