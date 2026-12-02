@@ -1,0 +1,218 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "This UPS Core cluster is already set up.",
+      "invalid_discovery_info": "The announcement did not say where the node answers.",
+      "reauth_successful": "A new API token is in place.",
+      "wrong_cluster": "That node belongs to another cluster than the one this entry follows."
+    },
+    "error": {
+      "cannot_connect": "Failed to connect.",
+      "host_not_allowed": "The node does not answer to this name (HTTP 421). Use its IP address, or add the name to its Settings (Names it answers to).",
+      "invalid_auth": "Wrong user or password.",
+      "not_allowed": "The node refused: sign in as its admin.",
+      "not_claimed": "This node is not set up yet: claim it in its console first (its log has the setup token).",
+      "not_upscore": "That address answers, but not as a UPS Core node.",
+      "token_not_accepted": "The new API token was made, but the node did not accept it. Try again in a minute.",
+      "token_refused": "The node refused to make the API token: {error}",
+      "too_many_attempts": "Too many wrong passwords from this address. Wait a few minutes and try again.",
+      "unknown": "Unexpected error."
+    },
+    "flow_title": "{name}",
+    "step": {
+      "credentials": {
+        "data": {
+          "username": "User",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "The node's admin (admin unless it was changed).",
+          "password": "Used once to make an API token for Home Assistant, then forgotten. Home Assistant never stores it."
+        },
+        "description": "{host} answers. Sign in as its admin to make an API token for Home Assistant: it reads the UPSes, hosts, events and the cluster's members, and runs the UPSes' self-tests and beeper, nothing else."
+      },
+      "hassio_confirm": {
+        "description": "Set up the UPS Core cluster the {addon} app belongs to?",
+        "title": "UPS Core through the Home Assistant app"
+      },
+      "reauth_confirm": {
+        "data": {
+          "username": "User",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "The node's admin (admin unless it was changed).",
+          "password": "Used once to make a new API token, then forgotten."
+        },
+        "description": "The API token for {host} no longer works (revoked, or the node was set up again). Sign in as its admin to make a new one.",
+        "title": "Make a new API token"
+      },
+      "user": {
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "One node of the cluster: its IP address or name. Home Assistant sees every UPS of the cluster through it.",
+          "port": "The node's API port: 8551 unless it was moved."
+        },
+        "description": "Set up a UPS Core cluster (or a single node)."
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "charging": {
+        "name": "Charging"
+      },
+      "connected": {
+        "name": "Connection"
+      },
+      "host_on": {
+        "name": "Power state"
+      },
+      "low_battery": {
+        "name": "Low battery"
+      },
+      "mains": {
+        "name": "Mains"
+      },
+      "overload": {
+        "name": "Overload"
+      },
+      "replace_battery": {
+        "name": "Replace battery"
+      },
+      "testing": {
+        "name": "Self-test"
+      }
+    },
+    "button": {
+      "abort_test": {
+        "name": "Stop the self-test"
+      },
+      "beeper_mute": {
+        "name": "Silence this alarm"
+      },
+      "deep_test": {
+        "name": "Deep self-test"
+      },
+      "quick_test": {
+        "name": "Quick self-test"
+      }
+    },
+    "event": {
+      "ups_event": {
+        "name": "Events",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "power_lost": "Mains lost",
+              "power_restored": "Mains back",
+              "power_blip": "Mains blips",
+              "battery_low": "Battery low",
+              "battery_runtime_low": "Runtime low",
+              "battery_replace": "Replace the battery",
+              "ups_overload": "Overload",
+              "ups_comm_lost": "Communication lost",
+              "ups_comm_restored": "Communication back",
+              "ups_test_started": "Self-test started",
+              "ups_test_result": "Self-test result",
+              "output_off_scheduled": "Output off scheduled",
+              "output_off_cancelled": "Output off cancelled"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "active_w": {
+        "name": "Power"
+      },
+      "apparent_va": {
+        "name": "Apparent power"
+      },
+      "battery_v": {
+        "name": "Battery voltage"
+      },
+      "charge": {
+        "name": "Charge"
+      },
+      "charge_low": {
+        "name": "Low charge limit"
+      },
+      "host_power": {
+        "name": "Power"
+      },
+      "input_hz": {
+        "name": "Input frequency"
+      },
+      "input_v": {
+        "name": "Input voltage"
+      },
+      "load": {
+        "name": "Load"
+      },
+      "nominal_va": {
+        "name": "Rated apparent power"
+      },
+      "nominal_w": {
+        "name": "Rated power"
+      },
+      "output_hz": {
+        "name": "Output frequency"
+      },
+      "output_v": {
+        "name": "Output voltage"
+      },
+      "runtime": {
+        "name": "Runtime"
+      },
+      "runtime_low": {
+        "name": "Low runtime limit"
+      },
+      "state": {
+        "name": "State",
+        "state": {
+          "absent": "Unplugged",
+          "charging": "Charging",
+          "comm_lost": "No contact",
+          "low_battery": "Low battery",
+          "on_battery": "On battery",
+          "on_mains": "On mains",
+          "overload": "Overload",
+          "self_test": "Self-test",
+          "unknown": "Unknown"
+        }
+      },
+      "temperature": {
+        "name": "Temperature"
+      },
+      "transfer_high": {
+        "name": "High transfer voltage"
+      },
+      "transfer_low": {
+        "name": "Low transfer voltage"
+      }
+    },
+    "switch": {
+      "beeper": {
+        "name": "Beeper"
+      }
+    }
+  },
+  "exceptions": {
+    "command_failed": {
+      "message": "The UPS's node could not run the command: {error}"
+    },
+    "command_refused": {
+      "message": "The UPS refused the command: {error}"
+    },
+    "token_refused": {
+      "message": "The API token no longer works: sign in again."
+    },
+    "update_failed": {
+      "message": "The node did not answer: {error}"
+    }
+  }
+}

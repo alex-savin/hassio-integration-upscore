@@ -1,0 +1,62 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "connected": {
+        "default": "mdi:lan-connect",
+        "state": {
+          "off": "mdi:lan-disconnect"
+        }
+      },
+      "host_on": {
+        "default": "mdi:server",
+        "state": {
+          "off": "mdi:server-off"
+        }
+      },
+      "testing": {
+        "default": "mdi:battery-sync"
+      }
+    },
+    "button": {
+      "abort_test": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "beeper_mute": {
+        "default": "mdi:volume-off"
+      },
+      "deep_test": {
+        "default": "mdi:battery-clock"
+      },
+      "quick_test": {
+        "default": "mdi:battery-check"
+      }
+    },
+    "event": {
+      "ups_event": {
+        "default": "mdi:flash-alert"
+      }
+    },
+    "sensor": {
+      "load": {
+        "default": "mdi:gauge"
+      },
+      "state": {
+        "default": "mdi:power-plug",
+        "state": {
+          "on_battery": "mdi:battery-arrow-down",
+          "low_battery": "mdi:battery-alert",
+          "comm_lost": "mdi:lan-disconnect",
+          "absent": "mdi:power-plug-off"
+        }
+      }
+    },
+    "switch": {
+      "beeper": {
+        "default": "mdi:volume-high",
+        "state": {
+          "off": "mdi:volume-off"
+        }
+      }
+    }
+  }
+}
