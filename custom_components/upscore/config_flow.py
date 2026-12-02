@@ -18,7 +18,13 @@ from typing import Any, override
 import aiohttp
 import probatio
 
-from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import (
     CONF_HOST,
     CONF_PASSWORD,
@@ -26,6 +32,7 @@ from homeassistant.const import (
     CONF_TOKEN,
     CONF_USERNAME,
 )
+from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers import config_validation as cv, instance_id
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
@@ -38,8 +45,10 @@ from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .const import (
+    CONF_HOSTS,
     CONF_NODE_IDS,
     CONF_TOKEN_NAME,
+    DEFAULT_HOSTS,
     DEFAULT_PORT,
     DEFAULT_USER,
     DOMAIN,
@@ -121,6 +130,12 @@ class UpscoreConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
     MINOR_VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> UpscoreOptionsFlow:
+        """What the entry shows: the UPSes, and the hosts if wanted."""
+        return UpscoreOptionsFlow()
 
     def __init__(self) -> None:
         """Start with nothing known."""
@@ -390,3 +405,24 @@ class UpscoreConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Ask for the admin's password again."""
         return await self._async_credentials_step("reauth_confirm", user_input)
+
+
+OPTIONS_SCHEMA = probatio.Schema(
+    {probatio.Required(CONF_HOSTS, default=DEFAULT_HOSTS): bool}
+)
+
+
+class UpscoreOptionsFlow(OptionsFlow):
+    """Whether the hosts the UPSes feed are devices too (off: the UPSes alone)."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """One switch; the entry is set up again with it."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        current = {CONF_HOSTS: self.config_entry.options.get(CONF_HOSTS, DEFAULT_HOSTS)}
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(OPTIONS_SCHEMA, current),
+        )

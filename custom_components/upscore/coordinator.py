@@ -28,6 +28,8 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
+    CONF_HOSTS,
+    DEFAULT_HOSTS,
     DOMAIN,
     EVENT_UPSCORE,
     LOGGER,
@@ -105,6 +107,7 @@ class UpscoreCoordinator(DataUpdateCoordinator[UpscoreData]):
             build_url(entry.data[CONF_HOST], entry.data[CONF_PORT]),
             token=entry.data[CONF_TOKEN],
         )
+        self.show_hosts: bool = entry.options.get(CONF_HOSTS, DEFAULT_HOSTS)
         self._last_event_id: str | None = None
         self._event_listeners: list[EventListener] = []
         self._commands: dict[str, list[Command]] = {}
@@ -124,7 +127,7 @@ class UpscoreCoordinator(DataUpdateCoordinator[UpscoreData]):
             except UpscoreForbiddenError:
                 cluster = None  # a token without system read: no members
             ups = await self.client.get_ups()
-            hosts = await self._async_hosts(cluster)
+            hosts = await self._async_hosts(cluster) if self.show_hosts else {}
         except UpscoreAuthenticationError as err:
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="token_refused"

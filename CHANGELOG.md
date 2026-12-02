@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1 — 2026-12-01
+
+- Each UPS's brand is its manufacturer: CyberPower, APC, Eaton... (from
+  UPS Core 0.12.3, or by the UPS's USB vendor ID), not what it reports
+  ("CPS").
+- Each UPS's device is named with the node it is plugged into, such as
+  "CP1500PFCLCDa (srv-a)", so two UPSes of one model no longer share a
+  name (or entity IDs ending in `_2`). Existing entity IDs are kept.
+- The hosts the UPSes feed are an option, off by default: the UPSes alone.
+  Turned off, their devices are removed; Configure, Show the hosts brings
+  them back.
+
 ## 0.1.0 — 2026-12-01
 
 - The first version: every UPS of a UPS Core cluster as a device with its
