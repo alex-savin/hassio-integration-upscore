@@ -66,6 +66,24 @@ def ups_device_name(ups: Ups, node: str) -> str:
     return f"{ups.model or ups.id} ({node})"
 
 
+def ups_id_part(data: UpscoreData, ups: Ups) -> str:
+    """The middle of a UPS entity's ID: its node, then its model.
+
+    A node can have several UPSes: a second of the same model on it is
+    numbered after the model (`srv-a cp1500pfclcd 2`), the UPSes of that
+    model on the node taken in the order of their IDs.
+    """
+    node = data.node_of(ups)
+    model = ups.model or ups.id
+    twins = sorted(
+        u.id
+        for u in data.ups.values()
+        if data.node_of(u) == node and (u.model or u.id) == model
+    )
+    n = twins.index(ups.id) + 1 if ups.id in twins else 1
+    return f"{node} {model} {n}" if n > 1 else f"{node} {model}"
+
+
 def ups_device_info(
     entry: ConfigEntry[Any], ups: Ups, node: str, hub_id: str | None
 ) -> DeviceInfo:
@@ -100,14 +118,15 @@ class UpscoreEntity(CoordinatorEntity[UpscoreCoordinator]):
     """An entity of the integration: its ID starts with `upscore_` (0.3.0)."""
 
     _attr_has_entity_name = True
-    # The device's name when the entity was made: the middle of its ID.
+    # The middle of its ID: a UPS's node and model, the cluster's name, a
+    # host's name, as they were when the entity was made.
     id_device: str = ""
 
 
 def with_upscore_ids[E: UpscoreEntity](
     domain: str, coordinator: UpscoreCoordinator, entities: Iterable[E]
 ) -> list[E]:
-    """Each entity's ID suggested as `<domain>.upscore_<device>_<name>`.
+    """Each entity's ID suggested as `<domain>.upscore_<id_device>_<name>`.
 
     The name is the entity's in English (as Home Assistant makes IDs), from
     the integration's translations. Home Assistant takes the suggestion for
@@ -136,7 +155,7 @@ class UpscoreUpsEntity(UpscoreEntity):
         data = coordinator.data
         ups = data.ups[ups_id]
         node = data.node_of(ups)
-        self.id_device = ups_device_name(ups, node)
+        self.id_device = ups_id_part(data, ups)
         self._attr_device_info = ups_device_info(
             entry, ups, node, coordinator.device_ids.get(hub_identifier(entry))
         )
