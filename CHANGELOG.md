@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-02
 
 - Only the cluster and its UPSes: nodes no longer get devices of their
   own (they had no entities). Each UPS's device is under the cluster's
