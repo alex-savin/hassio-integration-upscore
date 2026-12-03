@@ -18,7 +18,9 @@ from .exceptions import (
     UpscoreUnavailableError,
 )
 from .models import (
+    BATTERY_VERDICTS,
     AuthStatus,
+    BatteryHealth,
     ClusterMember,
     ClusterStatus,
     Command,
@@ -33,8 +35,10 @@ from .models import (
 from .sse import SseMessage, SseParser, sse_messages
 
 __all__ = [
+    "BATTERY_VERDICTS",
     "DEFAULT_PORT",
     "AuthStatus",
+    "BatteryHealth",
     "ClusterMember",
     "ClusterStatus",
     "Command",

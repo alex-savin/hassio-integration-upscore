@@ -133,6 +133,7 @@ UPS_RACK_JSON: dict[str, Any] = {
         "transfer_low": _v(88, "V"),
         "alarm": _v(2, ""),
     },
+    "battery_health": {"verdict": "good", "reasons": [], "wear_pct": -3},
 }
 
 UPS_DESK_JSON: dict[str, Any] = {

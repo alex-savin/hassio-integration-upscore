@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Each UPS's battery gets a verdict, as a "Battery health" sensor: good,
+  watch, replace, or unknown until something says (UPS Core 0.15.0 on the
+  UPS's node: the UPS's replace flag, its last self-test, and the wear
+  measured over outages; why, and the wear, as attributes). A node
+  upgraded while Home Assistant runs gets the sensor then.
+- A battery to watch or replace raises a repair (Settings, Repairs)
+  naming the UPS and why: a warning for watch, an error for replace. It
+  changes with the verdict and goes once the battery is judged good again.
+
 ## 0.3.0 — 2026-12-02
 
 - Entity IDs begin with `upscore_`. A UPS's: its node, its model, then

@@ -11,8 +11,10 @@ host draws, the cluster's events, and the UPSes' self-tests and beeper.
   voltages, frequencies and temperature; mains, low battery, charging,
   replace battery, overload and its connection; buttons for its self-tests
   and for silencing its alarm, and a beeper switch where the UPS has one;
-  its node, as a diagnostic sensor. Watts the UPS does not measure (load x
-  its rating) are marked `estimated`.
+  its node, as a diagnostic sensor; its battery's health, good, watch or
+  replace (UPS Core 0.15.0), with a repair in Settings, Repairs while it is
+  watch or replace. Watts the UPS does not measure (load x its rating) are
+  marked `estimated`.
 - **The cluster** (a service, the UPSes' devices under it): how many UPSes
   it watches and how many are on battery, how many members are alive, its
   members and leader, and whether every live member shares its settings.

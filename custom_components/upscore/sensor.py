@@ -37,7 +37,7 @@ from .entity import (
     UpscoreUpsEntity,
     with_upscore_ids,
 )
-from .pyupscore import ClusterMember, Ups
+from .pyupscore import BATTERY_VERDICTS, ClusterMember, Ups
 
 if TYPE_CHECKING:
     from . import UpscoreConfigEntry
@@ -206,6 +206,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     ups_items = NewItems(coordinator)
     host_items = NewItems(coordinator, hosts=True)
+    with_battery: set[str] = set()  # UPSes whose battery health sensor is added
     async_add_entities(
         with_upscore_ids(
             Platform.SENSOR,
@@ -226,6 +227,12 @@ async def async_setup_entry(
                 for d in UPS_VALUES
                 if d.value_key in ups.values
             )
+        # The battery's health once the node reports it (UPS Core 0.15.0): a
+        # node upgraded while Home Assistant runs adds it then.
+        for ups_id, ups in coordinator.data.ups.items():
+            if ups.battery is not None and ups_id not in with_battery:
+                with_battery.add(ups_id)
+                entities.append(UpsBatteryHealthSensor(coordinator, ups_id))
         entities.extend(
             HostPowerSensor(coordinator, host_id) for host_id in host_items.new()
         )
@@ -281,6 +288,32 @@ class UpsNodeSensor(UpscoreUpsEntity, SensorEntity):
         """The node's name."""
         ups = self.ups
         return self.coordinator.data.node_of(ups) if ups is not None else None
+
+
+class UpsBatteryHealthSensor(UpscoreUpsEntity, SensorEntity):
+    """The battery's verdict: good, watch or replace (UPS Core 0.15.0)."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_translation_key = "battery_health"
+
+    def __init__(self, coordinator: UpscoreCoordinator, ups_id: str) -> None:
+        """The UPS's battery health."""
+        super().__init__(coordinator, ups_id, "battery_health")
+        self._attr_options = list(BATTERY_VERDICTS)
+
+    @property
+    def native_value(self) -> str | None:
+        """The verdict."""
+        ups = self.ups
+        return ups.battery.verdict if ups is not None and ups.battery else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Why, and the wear the node measured."""
+        ups = self.ups
+        if ups is None or ups.battery is None:
+            return None
+        return {"reasons": list(ups.battery.reasons), "wear_pct": ups.battery.wear_pct}
 
 
 class UpsStateSensor(UpscoreUpsEntity, SensorEntity):

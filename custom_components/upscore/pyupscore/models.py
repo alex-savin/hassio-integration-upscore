@@ -114,6 +114,38 @@ class Value:
         return self.source == "derived"
 
 
+BATTERY_VERDICTS = ("unknown", "good", "watch", "replace")
+
+
+@dataclass(frozen=True, slots=True)
+class BatteryHealth:
+    """The battery's verdict (UPS Core 0.15.0): good, watch or replace, and why.
+
+    The worst of the UPS's replace flag, its last self-test's result and the
+    wear its node measured over outages; `wear_pct` is that wear (None
+    until two outages gave a capacity).
+    """
+
+    verdict: str  # unknown, good, watch, replace
+    reasons: tuple[str, ...] = ()
+    wear_pct: float | None = None
+
+    @classmethod
+    def from_dict(cls, data: Any) -> BatteryHealth | None:
+        """Build it from a UPS's `battery_health`; None when there is none."""
+        if not isinstance(data, Mapping):
+            return None
+        verdict = _str(data, "verdict", "unknown")
+        reasons = data.get("reasons")
+        return cls(
+            verdict=verdict if verdict in BATTERY_VERDICTS else "unknown",
+            reasons=tuple(r for r in reasons if isinstance(r, str))
+            if isinstance(reasons, list)
+            else (),
+            wear_pct=_num(data, "wear_pct"),
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class Ups:
     """One UPS, as GET /api/ups and the event stream show it.
@@ -137,6 +169,7 @@ class Ups:
     state: str  # on mains, on battery, low battery, ...
     flags: Mapping[str, bool] = field(default_factory=dict)
     values: Mapping[str, Value] = field(default_factory=dict)
+    battery: BatteryHealth | None = None  # UPS Core 0.15.0; None from an older node
 
     @classmethod
     def from_dict(cls, data: Any) -> Ups:
@@ -178,6 +211,7 @@ class Ups:
             state=_str(d, "state", "unknown"),
             flags=flags,
             values=values,
+            battery=BatteryHealth.from_dict(d.get("battery_health")),
         )
 
     def value(self, name: str) -> float | None:
