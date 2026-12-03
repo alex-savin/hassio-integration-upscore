@@ -10,6 +10,7 @@ from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.typing import ConfigType
 
+from .battery_issues import remove_battery_issues, sync_battery_issues
 from .const import DOMAIN
 from .coordinator import UpscoreCoordinator
 from .entity import hub_device_info, hub_identifier, ups_device_name, ups_identifier
@@ -75,6 +76,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: UpscoreConfigEntry) -> b
 
     sync_ups_devices()
     entry.async_on_unload(coordinator.async_add_listener(sync_ups_devices))
+    # A battery worth watching or due for replacement: a repair (0.4.0).
+    raised: dict[str, str] = {}
+
+    @callback
+    def battery_issues() -> None:
+        sync_battery_issues(hass, entry, coordinator.data, raised)
+
+    battery_issues()
+    entry.async_on_unload(coordinator.async_add_listener(battery_issues))
     # Before 0.2.0 each node had a device, with no entities of its own: gone,
     # the UPSes' devices being under the hub now.
     node_prefixes = (
@@ -115,6 +125,11 @@ async def _async_options_changed(
 async def async_unload_entry(hass: HomeAssistant, entry: UpscoreConfigEntry) -> bool:
     """Unload a config entry (its stream ends with it)."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: UpscoreConfigEntry) -> None:
+    """The entry is removed: its batteries' repairs go too."""
+    remove_battery_issues(hass, entry)
 
 
 async def async_remove_config_entry_device(

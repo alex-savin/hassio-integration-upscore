@@ -135,6 +135,23 @@
       "apparent_va": {
         "name": "Apparent power"
       },
+      "battery_health": {
+        "name": "Battery health",
+        "state": {
+          "unknown": "Unknown",
+          "good": "Good",
+          "watch": "Watch",
+          "replace": "Replace"
+        },
+        "state_attributes": {
+          "reasons": {
+            "name": "Reasons"
+          },
+          "wear_pct": {
+            "name": "Wear"
+          }
+        }
+      },
       "battery_v": {
         "name": "Battery voltage"
       },
@@ -248,6 +265,16 @@
         "description": "What this cluster shows in Home Assistant.",
         "title": "UPS Core"
       }
+    }
+  },
+  "issues": {
+    "battery_watch": {
+      "title": "Watch the battery of {ups}",
+      "description": "UPS Core judges the battery of {ups} worth watching: {why}.\n\nIt may not last as long as expected in an outage. Plan a replacement, and a deep self-test after it to check the new one. This notice goes away by itself once the battery is judged good again."
+    },
+    "battery_replace": {
+      "title": "Replace the battery of {ups}",
+      "description": "UPS Core judges the battery of {ups} due for replacement: {why}.\n\nIn an outage it may run out much sooner than the UPS says. Replace it, then run a deep self-test. This notice goes away by itself once the battery is judged good again."
     }
   }
 }

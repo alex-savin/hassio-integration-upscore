@@ -75,6 +75,15 @@
       },
       "node": {
         "default": "mdi:server"
+      },
+      "battery_health": {
+        "default": "mdi:battery-heart-variant",
+        "state": {
+          "good": "mdi:battery-check",
+          "watch": "mdi:battery-alert-variant-outline",
+          "replace": "mdi:battery-remove",
+          "unknown": "mdi:battery-unknown"
+        }
       }
     },
     "switch": {

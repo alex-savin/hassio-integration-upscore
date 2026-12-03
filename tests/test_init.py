@@ -13,22 +13,32 @@ from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.upscore import async_remove_config_entry_device
+from custom_components.upscore.battery_issues import why
 from custom_components.upscore.const import CONF_HOSTS, DOMAIN, EVENT_UPSCORE
 from custom_components.upscore.coordinator import UpscoreData
 from custom_components.upscore.entity import ups_id_part, ups_vendor
 from custom_components.upscore.pyupscore import (
+    BatteryHealth,
     ClusterStatus,
     SseMessage,
     Ups,
     UpscoreAuthenticationError,
     UpscoreConnectionError,
 )
-from custom_components.upscore.sensor import UpsNodeSensor, UpsStateSensor
+from custom_components.upscore.sensor import (
+    UpsBatteryHealthSensor,
+    UpsNodeSensor,
+    UpsStateSensor,
+)
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.setup import async_setup_component
 
 from .common import (
@@ -542,11 +552,14 @@ async def test_ups_gone_values(
     coordinator = init_integration.runtime_data
     state = UpsStateSensor(coordinator, UPS_RACK)
     node = UpsNodeSensor(coordinator, UPS_RACK)
+    battery = UpsBatteryHealthSensor(coordinator, UPS_RACK)
     assert node.available
     coordinator.data.ups.pop(UPS_RACK)
     assert state.native_value is None
     assert node.native_value is None
     assert not node.available
+    assert battery.native_value is None
+    assert battery.extra_state_attributes is None
 
 
 async def test_entity_ids(
@@ -587,6 +600,101 @@ def test_ups_id_part(init_integration: MockConfigEntry) -> None:
     with_twin = replace(data, ups={**data.ups, twin.id: twin})
     assert ups_id_part(with_twin, data.ups[UPS_RACK]) == "rack-a OR1500LCDRT2U"
     assert ups_id_part(with_twin, twin) == "rack-a OR1500LCDRT2U 2"
+
+
+async def test_battery_health(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """The verdict as a sensor (its node 0.15.0 or later), and a repair while
+    it is watch or replace, saying why; gone when it is good again."""
+    coordinator = init_integration.runtime_data
+    issues = ir.async_get(hass)
+    desk_issue = f"battery_{init_integration.entry_id}_{UPS_DESK}"
+    state = hass.states.get("sensor.upscore_rack_a_or1500lcdrt2u_battery_health")
+    assert state.state == "good"
+    assert state.attributes["reasons"] == []
+    assert state.attributes["wear_pct"] == -3
+    assert state.attributes["options"] == ["unknown", "good", "watch", "replace"]
+    # an older node: no verdict, no sensor, no repair
+    assert hass.states.get("sensor.upscore_rack_b_cp1500pfclcda_battery_health") is None
+    assert issues.async_get_issue(DOMAIN, desk_issue) is None
+    # its node upgraded: the sensor appears; a self-test's warning: watch
+    watch = {"verdict": "watch", "reasons": ["self_test_warning"], "wear_pct": None}
+    coordinator.async_handle_message(
+        _msg("ups", dict(UPS_DESK_JSON, battery_health=watch))
+    )
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.upscore_rack_b_cp1500pfclcda_battery_health")
+    assert state.state == "watch"
+    issue = issues.async_get_issue(DOMAIN, desk_issue)
+    assert issue is not None
+    assert issue.severity is ir.IssueSeverity.WARNING
+    assert issue.translation_key == "battery_watch"
+    assert issue.translation_placeholders == {
+        "ups": "CP1500PFCLCDa (rack-b)",
+        "why": "its last self-test ended with a warning",
+    }
+    # worse: replace, with the wear too
+    replace = {
+        "verdict": "replace",
+        "reasons": ["ups_says_replace", "wear"],
+        "wear_pct": -24.4,
+    }
+    coordinator.async_handle_message(
+        _msg("ups", dict(UPS_DESK_JSON, battery_health=replace))
+    )
+    await hass.async_block_till_done()
+    issue = issues.async_get_issue(DOMAIN, desk_issue)
+    assert issue.severity is ir.IssueSeverity.ERROR
+    assert issue.translation_key == "battery_replace"
+    assert issue.translation_placeholders["why"] == (
+        "the UPS asks for a new battery; a full charge gives 24 % less energy "
+        "than in the first outages measured"
+    )
+    # the same again: the issue is left as it is
+    coordinator.async_handle_message(
+        _msg("ups", dict(UPS_DESK_JSON, battery_health=replace))
+    )
+    await hass.async_block_till_done()
+    # an unknown verdict from a newer node reads as unknown; a new battery: good
+    odd = {"verdict": "sparkling", "reasons": "not a list"}
+    coordinator.async_handle_message(
+        _msg("ups", dict(UPS_DESK_JSON, battery_health=odd))
+    )
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.upscore_rack_b_cp1500pfclcda_battery_health")
+    assert state.state == "unknown"
+    assert state.attributes["reasons"] == []
+    assert issues.async_get_issue(DOMAIN, desk_issue) is None
+    # raised again, then the entry removed: its repairs go with it
+    coordinator.async_handle_message(
+        _msg("ups", dict(UPS_DESK_JSON, battery_health=watch))
+    )
+    await hass.async_block_till_done()
+    assert issues.async_get_issue(DOMAIN, desk_issue) is not None
+    ir.async_create_issue(  # another entry's: left alone
+        hass,
+        DOMAIN,
+        "battery_other_x",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="battery_watch",
+    )
+    assert await hass.config_entries.async_remove(init_integration.entry_id)
+    await hass.async_block_till_done()
+    assert issues.async_get_issue(DOMAIN, desk_issue) is None
+    assert issues.async_get_issue(DOMAIN, "battery_other_x") is not None
+
+
+def test_why() -> None:
+    """The reasons in words; none it knows: the verdict alone."""
+    assert why(BatteryHealth("watch", ("wear",), -12.0)) == (
+        "a full charge gives 12 % less energy than in the first outages measured"
+    )
+    assert why(BatteryHealth("watch", ("wear",), None)) == "UPS Core's verdict"
+    assert why(BatteryHealth("replace", ("self_test_failed",))) == (
+        "its last self-test failed"
+    )
 
 
 def test_vendor() -> None:
