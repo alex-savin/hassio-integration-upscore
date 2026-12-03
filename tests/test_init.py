@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import replace
+from datetime import UTC, datetime
 import json
 from typing import Any
 from unittest.mock import patch
@@ -27,6 +28,7 @@ from custom_components.upscore.pyupscore import (
 )
 from custom_components.upscore.sensor import (
     UpsBatteryHealthSensor,
+    UpsLearnedRuntimeSensor,
     UpsNodeSensor,
     UpsStateSensor,
 )
@@ -553,6 +555,7 @@ async def test_ups_gone_values(
     state = UpsStateSensor(coordinator, UPS_RACK)
     node = UpsNodeSensor(coordinator, UPS_RACK)
     battery = UpsBatteryHealthSensor(coordinator, UPS_RACK)
+    learned = UpsLearnedRuntimeSensor(coordinator, UPS_RACK)
     assert node.available
     coordinator.data.ups.pop(UPS_RACK)
     assert state.native_value is None
@@ -560,6 +563,8 @@ async def test_ups_gone_values(
     assert not node.available
     assert battery.native_value is None
     assert battery.extra_state_attributes is None
+    assert learned.native_value is None
+    assert learned.extra_state_attributes is None
 
 
 async def test_entity_ids(
@@ -684,6 +689,42 @@ async def test_battery_health(
     await hass.async_block_till_done()
     assert issues.async_get_issue(DOMAIN, desk_issue) is None
     assert issues.async_get_issue(DOMAIN, "battery_other_x") is not None
+
+
+async def test_learned_runtime(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """The runtime learned from the battery (its node 0.16.0 or later), in
+    minutes, with the discharge it came from; unknown until one is learned."""
+    coordinator = init_integration.runtime_data
+    state = hass.states.get("sensor.upscore_rack_a_or1500lcdrt2u_learned_runtime")
+    assert float(state.state) == 42  # 2520 s
+    assert state.attributes["unit_of_measurement"] == "min"
+    assert state.attributes["self_test"] is True
+    assert state.attributes["learned_at"] == datetime(2025, 12, 1, 0, 0, 0, 500000, UTC)
+    assert state.attributes["load_w"] == 31.7
+    # an older node: no sensor
+    desk = "sensor.upscore_rack_b_cp1500pfclcda_learned_runtime"
+    assert hass.states.get(desk) is None
+    # its node upgraded, nothing learned yet: the sensor, unknown
+    coordinator.async_handle_message(
+        _msg("ups", dict(UPS_DESK_JSON, runtime_learned=None))
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(desk).state == STATE_UNKNOWN
+    # learned, but the load not known now; the node's clock not set then
+    later = {"s": None, "outage": 2, "self_test": False, "start": None, "load_w": 55}
+    coordinator.async_handle_message(
+        _msg("ups", dict(UPS_DESK_JSON, runtime_learned=later))
+    )
+    await hass.async_block_till_done()
+    state = hass.states.get(desk)
+    assert state.state == STATE_UNKNOWN
+    assert state.attributes["self_test"] is False
+    assert state.attributes["learned_at"] is None
+    # what is not a learned runtime is none
+    assert Ups.from_dict(dict(UPS_DESK_JSON, runtime_learned={"s": 5})).learned is None
+    assert Ups.from_dict(dict(UPS_DESK_JSON, runtime_learned=[1])).learned is None
 
 
 def test_why() -> None:

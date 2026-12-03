@@ -147,6 +147,39 @@ class BatteryHealth:
 
 
 @dataclass(frozen=True, slots=True)
+class LearnedRuntime:
+    """The runtime learned from the battery's last deep discharge (UPS Core 0.16.0).
+
+    The energy the battery gave from the charge now, over the load now: the
+    UPS's own estimate assumes a new battery. `s` is None while the node
+    knows neither; the rest names the discharge (an outage or a deep
+    self-test) and its mean load.
+    """
+
+    s: int | None
+    outage: int
+    self_test: bool = False
+    start: float | None = None  # unix seconds; None when the node's clock was not set
+    load_w: float | None = None
+
+    @classmethod
+    def from_dict(cls, data: Any) -> LearnedRuntime | None:
+        """Build it from a UPS's `runtime_learned`; None when nothing is learned."""
+        if not isinstance(data, Mapping):
+            return None
+        outage = _int(data, "outage")
+        if outage is None:
+            return None
+        return cls(
+            s=_int(data, "s"),
+            outage=outage,
+            self_test=_bool(data, "self_test"),
+            start=_num(data, "start"),
+            load_w=_num(data, "load_w"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class Ups:
     """One UPS, as GET /api/ups and the event stream show it.
 
@@ -170,6 +203,8 @@ class Ups:
     flags: Mapping[str, bool] = field(default_factory=dict)
     values: Mapping[str, Value] = field(default_factory=dict)
     battery: BatteryHealth | None = None  # UPS Core 0.15.0; None from an older node
+    learns: bool = False  # its node learns a runtime (UPS Core 0.16.0)
+    learned: LearnedRuntime | None = None  # what it learned; None: nothing yet
 
     @classmethod
     def from_dict(cls, data: Any) -> Ups:
@@ -212,6 +247,8 @@ class Ups:
             flags=flags,
             values=values,
             battery=BatteryHealth.from_dict(d.get("battery_health")),
+            learns="runtime_learned" in d,
+            learned=LearnedRuntime.from_dict(d.get("runtime_learned")),
         )
 
     def value(self, name: str) -> float | None:

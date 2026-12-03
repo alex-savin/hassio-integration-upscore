@@ -26,6 +26,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
+from homeassistant.util import dt as dt_util
 
 from .const import UPS_STATES
 from .coordinator import UpscoreCoordinator, UpscoreData
@@ -207,6 +208,7 @@ async def async_setup_entry(
     ups_items = NewItems(coordinator)
     host_items = NewItems(coordinator, hosts=True)
     with_battery: set[str] = set()  # UPSes whose battery health sensor is added
+    with_learned: set[str] = set()  # and whose learned runtime sensor is
     async_add_entities(
         with_upscore_ids(
             Platform.SENSOR,
@@ -233,6 +235,10 @@ async def async_setup_entry(
             if ups.battery is not None and ups_id not in with_battery:
                 with_battery.add(ups_id)
                 entities.append(UpsBatteryHealthSensor(coordinator, ups_id))
+            # the learned runtime too (0.16.0), unknown until a deep discharge
+            if ups.learns and ups_id not in with_learned:
+                with_learned.add(ups_id)
+                entities.append(UpsLearnedRuntimeSensor(coordinator, ups_id))
         entities.extend(
             HostPowerSensor(coordinator, host_id) for host_id in host_items.new()
         )
@@ -314,6 +320,42 @@ class UpsBatteryHealthSensor(UpscoreUpsEntity, SensorEntity):
         if ups is None or ups.battery is None:
             return None
         return {"reasons": list(ups.battery.reasons), "wear_pct": ups.battery.wear_pct}
+
+
+class UpsLearnedRuntimeSensor(UpscoreUpsEntity, SensorEntity):
+    """The runtime learned from the battery's last deep discharge (UPS Core 0.16.0)."""
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+    _attr_suggested_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_suggested_display_precision = 0
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_translation_key = "runtime_learned"
+
+    def __init__(self, coordinator: UpscoreCoordinator, ups_id: str) -> None:
+        """The UPS's learned runtime."""
+        super().__init__(coordinator, ups_id, "runtime_learned")
+
+    @property
+    def native_value(self) -> int | None:
+        """Seconds at the present load; None until something is learned."""
+        ups = self.ups
+        return ups.learned.s if ups is not None and ups.learned else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """The discharge it was learned from, and its load."""
+        ups = self.ups
+        learned = ups.learned if ups is not None else None
+        if learned is None:
+            return None
+        return {
+            "self_test": learned.self_test,
+            "learned_at": dt_util.utc_from_timestamp(learned.start)
+            if learned.start is not None
+            else None,
+            "load_w": learned.load_w,
+        }
 
 
 class UpsStateSensor(UpscoreUpsEntity, SensorEntity):

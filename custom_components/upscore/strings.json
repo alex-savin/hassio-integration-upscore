@@ -200,6 +200,20 @@
       "runtime": {
         "name": "Runtime"
       },
+      "runtime_learned": {
+        "name": "Learned runtime",
+        "state_attributes": {
+          "self_test": {
+            "name": "From a self-test"
+          },
+          "learned_at": {
+            "name": "Learned at"
+          },
+          "load_w": {
+            "name": "Load then"
+          }
+        }
+      },
       "runtime_low": {
         "name": "Low runtime limit"
       },

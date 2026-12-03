@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Each UPS gets a "Learned runtime" sensor (UPS Core 0.16.0 on the UPS's
+  node): the runtime its battery gave on its last deep discharge (a deep
+  self-test, or an outage that ran it low), at the present load, in
+  minutes. The "Runtime" sensor stays the UPS's own estimate, which
+  assumes a new battery. Unknown until the node has learned one; which
+  discharge it came from (`self_test`, `learned_at`) and its load
+  (`load_w`) as attributes. A node upgraded while Home Assistant runs
+  gets the sensor then.
+
 ## 0.4.0 — 2026-12-03
 
 - Each UPS's battery gets a verdict, as a "Battery health" sensor: good,
