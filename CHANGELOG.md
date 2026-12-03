@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-03
 
 - Each UPS gets a "Learned runtime" sensor (UPS Core 0.16.0 on the UPS's
   node): the runtime its battery gave on its last deep discharge (a deep
