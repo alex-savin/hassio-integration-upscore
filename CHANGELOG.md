@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-03
 
 - Each UPS's battery gets a verdict, as a "Battery health" sensor: good,
   watch, replace, or unknown until something says (UPS Core 0.15.0 on the
