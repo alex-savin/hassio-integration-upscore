@@ -149,6 +149,9 @@
           },
           "wear_pct": {
             "name": "Wear"
+          },
+          "replaced_at": {
+            "name": "New battery fitted"
           }
         }
       },

@@ -65,8 +65,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: UpscoreConfigEntry) -> b
             return
         last[0] = now
         for ups in data.ups.values():
-            device = registry.async_get_device(
-                identifiers={(DOMAIN, ups_identifier(entry, ups.id))}
+            device = registry.async_get_device_by_identifier(
+                (DOMAIN, ups_identifier(entry, ups.id)), entry.entry_id
             )
             if device is None:
                 continue  # its entities make it
