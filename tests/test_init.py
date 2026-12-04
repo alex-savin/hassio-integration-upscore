@@ -619,6 +619,7 @@ async def test_battery_health(
     assert state.state == "good"
     assert state.attributes["reasons"] == []
     assert state.attributes["wear_pct"] == -3
+    assert state.attributes["replaced_at"] is None
     assert state.attributes["options"] == ["unknown", "good", "watch", "replace"]
     # an older node: no verdict, no sensor, no repair
     assert hass.states.get("sensor.upscore_rack_b_cp1500pfclcda_battery_health") is None
@@ -661,6 +662,16 @@ async def test_battery_health(
         _msg("ups", dict(UPS_DESK_JSON, battery_health=replace))
     )
     await hass.async_block_till_done()
+    # a new battery marked fitted (UPS Core 0.17.0): when, as an attribute
+    fitted = dict(watch, replaced_at=1764547200.5)
+    coordinator.async_handle_message(
+        _msg("ups", dict(UPS_DESK_JSON, battery_health=fitted))
+    )
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.upscore_rack_b_cp1500pfclcda_battery_health")
+    assert state.attributes["replaced_at"] == datetime(
+        2025, 12, 1, 0, 0, 0, 500000, UTC
+    )
     # an unknown verdict from a newer node reads as unknown; a new battery: good
     odd = {"verdict": "sparkling", "reasons": "not a list"}
     coordinator.async_handle_message(
@@ -735,6 +746,9 @@ def test_why() -> None:
     assert why(BatteryHealth("watch", ("wear",), None)) == "UPS Core's verdict"
     assert why(BatteryHealth("replace", ("self_test_failed",))) == (
         "its last self-test failed"
+    )
+    assert why(BatteryHealth("replace", ("no_battery",))) == (  # UPS Core 0.17.0
+        "the UPS reports no battery connected"
     )
 
 

@@ -129,6 +129,9 @@ class BatteryHealth:
     verdict: str  # unknown, good, watch, replace
     reasons: tuple[str, ...] = ()
     wear_pct: float | None = None
+    replaced_at: float | None = (
+        None  # unix s, the battery last marked new (UPS Core 0.17.0)
+    )
 
     @classmethod
     def from_dict(cls, data: Any) -> BatteryHealth | None:
@@ -143,6 +146,7 @@ class BatteryHealth:
             if isinstance(reasons, list)
             else (),
             wear_pct=_num(data, "wear_pct"),
+            replaced_at=_num(data, "replaced_at"),
         )
 
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.1 — 2026-12-04
+
+- The battery's verdict knows a UPS without a battery: "replace", and its
+  repair says "the UPS reports no battery connected" (UPS Core 0.17.0).
+- The "Battery health" sensor's attributes carry `replaced_at`: when the
+  battery was last marked new in UPS Core's console (UPS Core 0.17.0).
+- The UPSes' devices are looked up the way Home Assistant asks from
+  2026.11 on (`async_get_device_by_identifier`); the old call warned and
+  stops working in 2027.8.
+
 ## 0.5.0 — 2026-12-03
 
 - Each UPS gets a "Learned runtime" sensor (UPS Core 0.16.0 on the UPS's

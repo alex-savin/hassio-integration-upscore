@@ -319,7 +319,12 @@ class UpsBatteryHealthSensor(UpscoreUpsEntity, SensorEntity):
         ups = self.ups
         if ups is None or ups.battery is None:
             return None
-        return {"reasons": list(ups.battery.reasons), "wear_pct": ups.battery.wear_pct}
+        replaced = ups.battery.replaced_at
+        return {
+            "reasons": list(ups.battery.reasons),
+            "wear_pct": ups.battery.wear_pct,
+            "replaced_at": dt_util.utc_from_timestamp(replaced) if replaced else None,
+        }
 
 
 class UpsLearnedRuntimeSensor(UpscoreUpsEntity, SensorEntity):

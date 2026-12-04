@@ -24,6 +24,7 @@ REASONS: dict[str, str] = {
     "ups_says_replace": "the UPS asks for a new battery",
     "self_test_failed": "its last self-test failed",
     "self_test_warning": "its last self-test ended with a warning",
+    "no_battery": "the UPS reports no battery connected",
 }
 SEVERITY: dict[str, ir.IssueSeverity] = {
     "watch": ir.IssueSeverity.WARNING,
