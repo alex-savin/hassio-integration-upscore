@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 — 2026-12-04
 
 - The battery's verdict knows a UPS without a battery: "replace", and its
   repair says "the UPS reports no battery connected" (UPS Core 0.17.0).
